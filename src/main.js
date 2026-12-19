@@ -26,6 +26,10 @@ const missionFeedback = document.querySelector('#mission-feedback');
 const decisionPanel = document.querySelector('#decision-panel');
 const labTask = document.querySelector('#lab-task');
 const stationTask = document.querySelector('#station-task');
+const companyTask = document.querySelector('#company-task');
+const sewerTask = document.querySelector('#sewer-task');
+const sewerControls = document.querySelector('#sewer-controls');
+const companySelection = document.querySelector('#company-selection-panel');
 const missionCompleted = document.querySelector('#mission-completed');
 
 const mapPanel = document.querySelector('#map-panel');
@@ -33,9 +37,14 @@ const mapControls = document.querySelector('#map-controls');
 const confirmStation = document.querySelector('#confirm-station');
 const selectedStationText = document.querySelector('#selected-station');
 
+const sampleN01 = document.querySelector('#sample-n01');
+const sampleN02 = document.querySelector('#sample-n02');
+const sampleStatus = document.querySelector('#sample-status');
+
 const game = new GameEngine();
 const missions = new MissionEngine(game);
 
+let database = null;
 let selectedStation = null;
 
 const stationMap = createStationMap(
@@ -49,8 +58,20 @@ const stationMap = createStationMap(
 const queryPhases = [
     'investigation',
     'lab-analysis',
-    'station-analysis'
+    'station-analysis',
+    'company-analysis',
+    'sewer-sampling'
 ];
+
+function renderTableList() {
+    tableList.replaceChildren();
+
+    for (const table of database.tables) {
+        const item = document.createElement('li');
+        item.textContent = table;
+        tableList.appendChild(item);
+    }
+}
 
 function renderGameState() {
     const state = game.getState();
@@ -74,7 +95,13 @@ function renderMission() {
     const chapterTwo = [
         'lab-analysis',
         'station-analysis',
-        'station-control',
+        'station-control'
+    ].includes(state.phase);
+
+    const chapterThree = [
+        'company-analysis',
+        'sewer-sampling',
+        'company-selection',
         'completed'
     ].includes(state.phase);
 
@@ -82,16 +109,37 @@ function renderMission() {
     workspace.hidden = state.phase === 'intro';
     missionPanel.hidden = state.phase === 'intro';
 
-    missionHeading.textContent = chapterTwo
-        ? 'Peatükk 2 – Laborianalüüsid'
-        : 'Peatükk 1 – Esimesed ohumärgid';
+    if (chapterThree) {
+        missionHeading.textContent =
+            'Peatükk 3 – Reostusahela jälitamine';
+
+    } else if (chapterTwo) {
+        missionHeading.textContent =
+            'Peatükk 2 – Laborianalüüsid';
+
+    } else {
+        missionHeading.textContent =
+            'Peatükk 1 – Esimesed ohumärgid';
+    }
 
     missionTask.hidden = state.phase !== 'investigation';
     decisionPanel.hidden = state.phase !== 'decision';
     labTask.hidden = state.phase !== 'lab-analysis';
     stationTask.hidden = state.phase !== 'station-analysis';
+    companyTask.hidden = state.phase !== 'company-analysis';
+    sewerTask.hidden = state.phase !== 'sewer-sampling';
 
-    mapPanel.hidden = !chapterTwo;
+    const canSample = [
+        'sewer-sampling',
+        'company-selection'
+    ].includes(state.phase);
+
+    sewerControls.hidden = !canSample;
+
+    companySelection.hidden =
+        state.phase !== 'company-selection';
+
+    mapPanel.hidden = !chapterTwo && !chapterThree;
     mapControls.hidden = state.phase !== 'station-control';
 
     missionCompleted.hidden = state.phase !== 'completed';
@@ -110,10 +158,21 @@ function renderMission() {
         !selectedStation ||
         state.checkedStations.includes(selectedStation);
 
+    sampleN01.disabled =
+        !canSample || state.sampledBranches.includes('N01');
+
+    sampleN02.disabled =
+        !canSample || state.sampledBranches.includes('N02');
+
+    sampleStatus.textContent = state.sampledBranches.length
+        ? `Tellitud proovid: ${state.sampledBranches.join(', ')}`
+        : 'Veeproove pole veel tellitud.';
+
     if (state.phase === 'completed') {
         missionCompleted.textContent =
-            'Reostuse jõkke sattumise koht on tuvastatud. ' +
-            'Järgmisena tuleb uurida reostuse tegelikku päritolu.';
+            'Põhjalikumaks kontrolliks on valitud ettevõte ' +
+            state.suspectCompany +
+            '. Ettevõtte vastutust tuleb veel tõendada.';
     }
 }
 
@@ -174,12 +233,43 @@ function controlSelectedStation() {
         const correct = missions.controlStation(selectedStation);
 
         missionFeedback.textContent = correct
-            ? 'Kontroll kinnitas reostuse jõudmise jõkke puhasti väljalasust.'
-            : 'Kontroll ei tuvastanud reostuse jõkke sattumise kohta. Uuri voolusuunda ja seiretulemusi edasi.';
+            ? 'Puhasti kontroll õnnestus. Ettevõtete register on nüüd kättesaadav.'
+            : 'Kontroll ei tuvastanud reostuse jõkke sattumise kohta. Uuri seiretulemusi edasi.';
 
         selectedStation = null;
 
+        renderTableList();
         renderGameState();
+        renderMission();
+
+    } catch (error) {
+        missionFeedback.textContent = error.message;
+    }
+}
+
+function collectSample(branchId) {
+    try {
+        missions.collectSewerSample(branchId);
+
+        missionFeedback.textContent =
+            `Proov ${branchId} on lisatud andmebaasi. Uuri laboritulemusi.`;
+
+        renderGameState();
+        renderMission();
+
+    } catch (error) {
+        missionFeedback.textContent = error.message;
+    }
+}
+
+function selectCompany(companyId) {
+    try {
+        const correct = missions.chooseCompany(companyId);
+
+        missionFeedback.textContent = correct
+            ? 'Valitud ettevõte vajab põhjalikumat kontrolli.'
+            : 'See ettevõte ei vasta proovide tulemustele. Uuri kanalisatsiooniharude andmeid.';
+
         renderMission();
 
     } catch (error) {
@@ -206,7 +296,9 @@ function handleMissionResult(queryResults) {
     const messages = {
         investigation: 'Kahjustatud seirejaamad on tuvastatud!',
         'lab-analysis': 'Peamine kahtlustatav saasteaine on tuvastatud!',
-        'station-analysis': 'Seirejaamad on tuvastatud. Vali kaardilt kontrollikoht.'
+        'station-analysis': 'Seirejaamad on tuvastatud. Vali kontrollikoht.',
+        'company-analysis': 'Kahtlusalused on tuvastatud. Telli veeproovid.',
+        'sewer-sampling': 'Reostunud kanalisatsiooniharu on tuvastatud.'
     };
 
     missionFeedback.textContent = messages[phase];
@@ -219,13 +311,10 @@ async function start() {
     renderMission();
 
     try {
-        const database = await createDatabase();
+        database = await createDatabase();
 
-        for (const table of database.tables) {
-            const item = document.createElement('li');
-            item.textContent = table;
-            tableList.appendChild(item);
-        }
+        missions.setDatabase(database);
+        renderTableList();
 
         status.textContent = 'Andmebaas on valmis.';
         introStatus.textContent = '';
@@ -258,6 +347,7 @@ async function start() {
             status.classList.remove('error');
             status.textContent = 'Andmebaas on valmis.';
 
+            renderTableList();
             renderGameState();
             renderMission();
         });
@@ -272,6 +362,22 @@ async function start() {
             'click',
             controlSelectedStation
         );
+
+        sampleN01.addEventListener(
+            'click',
+            () => collectSample('N01')
+        );
+
+        sampleN02.addEventListener(
+            'click',
+            () => collectSample('N02')
+        );
+
+        document.querySelector('#suspect-c01')
+            .addEventListener('click', () => selectCompany('C01'));
+
+        document.querySelector('#suspect-c02')
+            .addEventListener('click', () => selectCompany('C02'));
 
         queryForm.addEventListener('submit', (event) => {
             event.preventDefault();

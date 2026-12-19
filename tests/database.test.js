@@ -78,6 +78,43 @@ console.log('OK: Tabelite ühendamine ja järjestamine töötavad.');
 
 console.log('SQLite versioon:', query('SELECT sqlite_version()')[0][0]);
 
+// Kolmanda peatüki andmed pole alguses kättesaadavad
+assert.deepEqual(query(`
+    SELECT name
+    FROM sqlite_master
+    WHERE name = 'companies'
+`), []);
+
+// Laadime kolmanda peatüki andmed
+db.exec(readFileSync('data/chapter-3.sql', 'utf8'));
+
+assert.deepEqual(query('SELECT COUNT(*) FROM companies'), [[6]]);
+assert.deepEqual(query('SELECT COUNT(*) FROM company_substances'), [[6]]);
+assert.deepEqual(query('SELECT COUNT(*) FROM sewer_samples'), [[0]]);
+
+console.log('OK: Kolmanda peatüki andmed on laaditud.');
+
+// Kontrollime kahtlusaluste leidmist
+const companies = query(`
+    SELECT DISTINCT c.id, c.name, c.sewer_branch
+    FROM companies AS c
+    INNER JOIN company_substances AS cs
+        ON c.id = cs.company_id
+    WHERE c.sector IN ('metal', 'chemical')
+    AND cs.substance_code = 'CU'
+    AND c.sewer_branch IS NOT NULL
+    ORDER BY c.id
+`);
+
+assert.deepEqual(companies, [
+    ['C01', 'NordMetal', 'N02'],
+    ['C02', 'Kivijõe Keemiatööstus', 'N01']
+]);
+
+assert.deepEqual(query('PRAGMA foreign_key_check'), []);
+
+console.log('OK: Ettevõtete registri tabeliseosed töötavad.');
+
 db.close();
 
 console.log('Kõik andmebaasi testid läbitud!');

@@ -219,3 +219,65 @@ details {
 .station-marker.is-checked {
     opacity: 0.5;
 }
+.company-network {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 20px;
+    min-width: 760px;
+    padding: 20px;
+    background-color: #244b3d;
+    border-radius: 8px;
+    margin-bottom: 12px;
+}
+
+.network-branches {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 15px;
+}
+
+.company-card {
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+    padding: 12px;
+    margin-bottom: 10px;
+    background-color: #102a2a;
+    border: 1px solid #527474;
+    border-radius: 6px;
+}
+
+.company-card strong {
+    color: #87c9a5;
+}
+
+.company-card span {
+    font-size: 13px;
+    margin-top: 5px;
+}
+
+.pipe-label {
+    padding: 10px;
+    background-color: #387a9b;
+    border-radius: 4px;
+    margin-top: 10px;
+}
+
+.pipe-label.is-sampled {
+    background-color: #a8863c;
+}
+
+.treatment-plant {
+    margin: 15px auto 0;
+    padding: 15px;
+    background-color: #193737;
+    border: 2px solid #387a9b;
+    border-radius: 6px;
+    text-align: center;
+}
+
+#sewer-controls button,
+#company-selection-panel button {
+    margin-right: 10px;
+    margin-bottom: 10px;
+}

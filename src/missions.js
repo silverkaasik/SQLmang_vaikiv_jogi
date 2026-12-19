@@ -4,7 +4,7 @@ const STATION_IDS = [
     'S01', 'S02', 'S03', 'S04', 'S05', 'S06'
 ];
 
-function matchesRows(queryResults, expectedRows) {
+function matchesRows(queryResults, expectedRows, unordered = false) {
     if (!Array.isArray(queryResults) || queryResults.length !== 1) {
         return false;
     }
@@ -16,7 +16,13 @@ function matchesRows(queryResults, expectedRows) {
         return false;
     }
 
-    return result.values.every((row, rowIndex) =>
+    const rows = [...result.values];
+
+    if (unordered) {
+        rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    }
+
+    return rows.every((row, rowIndex) =>
         row.length === expectedRows[rowIndex].length &&
         row.every((value, columnIndex) =>
             value === expectedRows[rowIndex][columnIndex]
@@ -24,27 +30,14 @@ function matchesRows(queryResults, expectedRows) {
     );
 }
 
-// Peatükk 1: kahjustatud seirejaamad
 export function isFirstMissionSolved(queryResults) {
-    if (!Array.isArray(queryResults) || queryResults.length !== 1) {
-        return false;
-    }
-
-    const result = queryResults[0];
-
-    if (result.columns.length !== 1 ||
-        result.values.length !== REQUIRED_STATIONS.length) {
-        return false;
-    }
-
-    const stations = result.values.map(row => row[0]).sort();
-
-    return REQUIRED_STATIONS.every(
-        (station, index) => station === stations[index]
+    return matchesRows(
+        queryResults,
+        REQUIRED_STATIONS.map(id => [id]),
+        true
     );
 }
 
-// Peatükk 2: reostusnäitajate analüüs
 export function isPollutionAnalysisSolved(queryResults) {
     return matchesRows(queryResults, [
         ['CU', 3],
@@ -52,7 +45,6 @@ export function isPollutionAnalysisSolved(queryResults) {
     ]);
 }
 
-// Peatükk 2: kolm suurima kõrvalekaldega seirejaama
 export function isStationAnalysisSolved(queryResults) {
     return matchesRows(queryResults, [
         ['S03', 'Puhasti väljalask', 6.8],
@@ -61,28 +53,60 @@ export function isStationAnalysisSolved(queryResults) {
     ]);
 }
 
+export function isCompanyAnalysisSolved(queryResults) {
+    return matchesRows(queryResults, [
+        ['C01', 'NordMetal', 'N02'],
+        ['C02', 'Kivijõe Keemiatööstus', 'N01']
+    ], true);
+}
+
+export function isSewerAnalysisSolved(queryResults) {
+    return matchesRows(queryResults, [
+        ['N02', 8.5]
+    ]);
+}
+
 export class MissionEngine {
     #game;
+    #database;
     #phase;
     #protectionOrdered;
     #checkedStations;
     #identifiedSubstance;
     #priorityStations;
     #dischargeStation;
+    #candidateCompanies;
+    #sampledBranches;
+    #suspectCompany;
 
-    constructor(game) {
+    constructor(game, database = null) {
         this.#game = game;
+        this.#database = database;
+
         this.reset();
+    }
+
+    setDatabase(database) {
+        if (this.#phase !== 'intro') {
+            throw new Error('Andmebaasi saab ühendada enne uurimise algust.');
+        }
+
+        this.#database = database;
     }
 
     reset() {
         this.#game.reset();
+        this.#database?.reset();
+
         this.#phase = 'intro';
         this.#protectionOrdered = false;
         this.#checkedStations = new Set();
         this.#identifiedSubstance = null;
         this.#priorityStations = [];
         this.#dischargeStation = null;
+        this.#candidateCompanies = [];
+        this.#sampledBranches = new Set();
+        this.#suspectCompany = null;
 
         return this.getState();
     }
@@ -94,7 +118,10 @@ export class MissionEngine {
             checkedStations: [...this.#checkedStations],
             identifiedSubstance: this.#identifiedSubstance,
             priorityStations: [...this.#priorityStations],
-            dischargeStation: this.#dischargeStation
+            dischargeStation: this.#dischargeStation,
+            candidateCompanies: [...this.#candidateCompanies],
+            sampledBranches: [...this.#sampledBranches],
+            suspectCompany: this.#suspectCompany
         };
     }
 
@@ -140,6 +167,26 @@ export class MissionEngine {
                 this.#phase = 'station-control';
                 return true;
 
+            case 'company-analysis':
+                if (!isCompanyAnalysisSolved(queryResults)) {
+                    return false;
+                }
+
+                this.#candidateCompanies =
+                    queryResults[0].values.map(row => row[0]);
+
+                this.#phase = 'sewer-sampling';
+                return true;
+
+            case 'sewer-sampling':
+                if (!this.#sampledBranches.has('N02') ||
+                    !isSewerAnalysisSolved(queryResults)) {
+                    return false;
+                }
+
+                this.#phase = 'company-selection';
+                return true;
+
             default:
                 return false;
         }
@@ -161,7 +208,6 @@ export class MissionEngine {
         }
 
         this.#protectionOrdered = orderProtection;
-
         this.#phase = 'lab-analysis';
 
         return this.getState();
@@ -182,19 +228,72 @@ export class MissionEngine {
 
         const correct = stationId === 'S03';
 
-        this.#game.applyAction({
+        const action = {
             id: correct ? 'plant' : `station-control-${stationId}`,
             cost: 600,
             durationHours: 1
-        });
+        };
+
+        if (correct) {
+            this.#database.unlockChapter3(() => {
+                this.#game.applyAction(action);
+            });
+        } else {
+            this.#game.applyAction(action);
+        }
 
         this.#checkedStations.add(stationId);
 
         if (correct) {
             this.#dischargeStation = stationId;
-            this.#phase = 'completed';
+            this.#phase = 'company-analysis';
         }
 
         return correct;
+    }
+
+    collectSewerSample(branchId) {
+        if (!['sewer-sampling', 'company-selection'].includes(this.#phase)) {
+            throw new Error('Praegu ei saa veeproove tellida.');
+        }
+
+        if (!['N01', 'N02'].includes(branchId)) {
+            throw new Error('Tundmatu kanalisatsiooniharu.');
+        }
+
+        if (this.#sampledBranches.has(branchId)) {
+            throw new Error('See proov on juba tellitud.');
+        }
+
+        this.#database.collectSewerSample(branchId, () => {
+            this.#game.applyAction({
+                id: `sample-${branchId}`,
+                cost: 700,
+                durationHours: 1
+            });
+        });
+
+        this.#sampledBranches.add(branchId);
+
+        return this.getState();
+    }
+
+    chooseCompany(companyId) {
+        if (this.#phase !== 'company-selection') {
+            throw new Error('Praegu ei saa ettevõtet valida.');
+        }
+
+        if (!this.#candidateCompanies.includes(companyId)) {
+            throw new Error('Ettevõte ei kuulu kahtlusaluste hulka.');
+        }
+
+        if (companyId !== 'C01') {
+            return false;
+        }
+
+        this.#suspectCompany = companyId;
+        this.#phase = 'completed';
+
+        return true;
     }
 }

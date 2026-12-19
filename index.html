@@ -162,6 +162,81 @@
         </details>
     </div>
 
+<div id="company-task" hidden>
+    <h3>Reostusahela jälitamine</h3>
+
+    <p>
+        Puhasti kontrolli käigus saadi ligipääs
+        piirkonna ettevõtete registrile ja
+        kanalisatsioonivõrgu andmetele.
+    </p>
+
+    <p>
+        Leia vaske kasutavad metalli- või keemiatööstused,
+        mis on ühendatud reoveepuhastiga.
+        Väljasta ettevõtte tunnus, nimi ja kanalisatsiooniharu.
+    </p>
+
+    <p>
+        Vajalikud tabelid:
+        <code>companies</code> ja <code>company_substances</code>.
+    </p>
+
+    <p>
+        Tabelite seos:
+        <code>companies.id = company_substances.company_id</code>
+    </p>
+
+    <details>
+        <summary>Vihje</summary>
+        Kasuta INNER JOIN-i ja IN-i.
+        Tegevusalade väärtused on metal ja chemical.
+        Vase kood on CU.
+    </details>
+</div>
+
+<div id="sewer-task" hidden>
+    <h3>Kanalisatsiooniproovide analüüs</h3>
+
+    <p>
+        Telli kanalisatsiooniharude veeproovid ja
+        leia vaseproovid, mille warning_ratio on
+        suurem kui 1.
+    </p>
+
+    <p>
+        Vajalik tabel: <code>sewer_samples</code><br>
+        Veerud: <code>branch_id</code>,
+        <code>substance_code</code>,
+        <code>warning_ratio</code>
+    </p>
+
+    <p>Väljasta haru tunnus ja hoiatussuhtarv.</p>
+</div>
+
+<div id="sewer-controls" hidden>
+    <h3>Telli veeproov</h3>
+
+    <p>Ühe proovi maksumus on 700 € ja ajakulu 1 h.</p>
+
+    <p>
+        Mõlema haru proovid on vajalikud täieliku
+        tõendikogumi jaoks.
+    </p>
+
+    <button id="sample-n01">Võta proov N01</button>
+    <button id="sample-n02">Võta proov N02</button>
+
+    <p id="sample-status"></p>
+</div>
+
+<div id="company-selection-panel" hidden>
+    <h3>Millist ettevõtet tuleks põhjalikumalt uurida?</h3>
+
+    <button id="suspect-c01">NordMetal</button>
+    <button id="suspect-c02">Kivijõe Keemiatööstus</button>
+</div>
+
     <p id="mission-feedback" role="status"></p>
 
     <div id="map-panel" hidden>

@@ -64,10 +64,72 @@ export function createStationMap(container, onSelect) {
         map.appendChild(button);
     }
 
-    container.appendChild(map);
+    const companyNetwork = document.createElement('div');
+
+companyNetwork.className = 'company-network';
+companyNetwork.hidden = true;
+
+companyNetwork.innerHTML = `
+    <div class="network-connected">
+        <h4>Ühiskanalisatsioon</h4>
+
+        <div class="network-branches">
+            <div class="company-card">
+                <strong>C02</strong>
+                <span>Kivijõe Keemiatööstus</span>
+                <div class="pipe-label" data-branch="N01">
+                    N01 ↓
+                </div>
+            </div>
+
+            <div class="company-card">
+                <strong>C01</strong>
+                <span>NordMetal</span>
+                <div class="pipe-label" data-branch="N02">
+                    N02 ↓
+                </div>
+            </div>
+        </div>
+
+        <div class="treatment-plant">
+            <strong>C06 – Kivijõe Vesi</strong>
+            <p>Reoveepuhasti</p>
+            <span>↓ S03 – väljalask jõkke</span>
+        </div>
+    </div>
+
+    <div class="network-independent">
+        <h4>Muud piirkonna ettevõtted</h4>
+
+        <div class="company-card">
+            <strong>C03</strong>
+            <span>Roheoru Paberivabrik</span>
+        </div>
+
+        <div class="company-card">
+            <strong>C04</strong>
+            <span>Põhjala Farm</span>
+        </div>
+
+        <div class="company-card">
+            <strong>C05</strong>
+            <span>AgroPlus</span>
+        </div>
+    </div>
+`;
+
+container.append(companyNetwork, map);
 
     return {
         render(state, selectedStation) {
+            companyNetwork.hidden = !state.dischargeStation;
+
+for (const label of companyNetwork.querySelectorAll('[data-branch]')) {
+    label.classList.toggle(
+        'is-sampled',
+        state.sampledBranches.includes(label.dataset.branch)
+    );
+}
             for (const [id, button] of buttons) {
                 const checked = state.checkedStations.includes(id);
 

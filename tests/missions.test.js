@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { GameEngine } from '../src/game-engine.js';
 import { MissionEngine } from '../src/missions.js';
+import { createDatabaseStore } from '../src/database-core.js';
 
 const SQL = await initSqlJs();
 const db = new SQL.Database();
@@ -11,8 +12,13 @@ db.exec(readFileSync('data/schema.sql', 'utf8'));
 db.exec(readFileSync('data/seed.sql', 'utf8'));
 
 const game = new GameEngine();
-const missions = new MissionEngine(game);
+const database = createDatabaseStore(SQL, {
+    schema: readFileSync('data/schema.sql', 'utf8'),
+    seed: readFileSync('data/seed.sql', 'utf8'),
+    chapter3: readFileSync('data/chapter-3.sql', 'utf8')
+});
 
+const missions = new MissionEngine(game, database);
 assert.equal(missions.getState().phase, 'intro');
 
 missions.startInvestigation();
@@ -136,11 +142,81 @@ assert.equal(game.getState().budget, 10800);
 assert.equal(game.getState().time, '10.00');
 assert.equal(game.getState().risk, 30);
 
-assert.equal(missions.getState().phase, 'completed');
+assert.equal(missions.getState().phase, 'company-analysis');
 assert.equal(missions.getState().dischargeStation, 'S03');
 assert.equal(game.getState().sourceStopped, false);
 
 console.log('OK: Reostuse jõkke sattumise koht on tuvastatud.');
+// Peatükk 3: kahtlusaluste tuvastamine
+assert.equal(database.tables.includes('companies'), true);
+
+const companyResult = database.executeQuery(`
+    SELECT DISTINCT c.id, c.name, c.sewer_branch
+    FROM companies AS c
+    INNER JOIN company_substances AS cs
+        ON c.id = cs.company_id
+    WHERE c.sector IN ('metal', 'chemical')
+    AND cs.substance_code = 'CU'
+    AND c.sewer_branch IS NOT NULL
+`);
+
+assert.equal(missions.submitResult(companyResult), true);
+assert.equal(missions.getState().phase, 'sewer-sampling');
+
+console.log('OK: Kahtlusaluste tuvastamine töötab.');
+
+// Tellime esimese proovi
+missions.collectSewerSample('N01');
+
+assert.equal(game.getState().budget, 10100);
+assert.equal(game.getState().time, '11.00');
+assert.equal(game.getState().risk, 35);
+
+// Sama proovi korduv tellimine on keelatud
+assert.throws(
+    () => missions.collectSewerSample('N01'),
+    /juba tellitud/
+);
+
+const sewerQuery = `
+    SELECT branch_id, warning_ratio
+    FROM sewer_samples
+    WHERE substance_code = 'CU'
+    AND warning_ratio > 1
+    ORDER BY warning_ratio DESC;
+`;
+
+assert.equal(
+    missions.submitResult(database.executeQuery(sewerQuery)),
+    false
+);
+
+console.log('OK: Esimene proov ei kinnita reostusallikat.');
+
+// Tellime teise proovi
+missions.collectSewerSample('N02');
+
+assert.equal(game.getState().budget, 9400);
+assert.equal(game.getState().time, '12.00');
+assert.equal(game.getState().risk, 40);
+
+assert.equal(
+    missions.submitResult(database.executeQuery(sewerQuery)),
+    true
+);
+
+assert.equal(missions.getState().phase, 'company-selection');
+
+console.log('OK: Proovitulemuste võrdlemine töötab.');
+
+// Valime kahtlusaluse
+assert.equal(missions.chooseCompany('C02'), false);
+assert.equal(missions.chooseCompany('C01'), true);
+
+assert.equal(missions.getState().suspectCompany, 'C01');
+assert.equal(missions.getState().phase, 'completed');
+
+console.log('OK: Edasiseks uurimiseks on valitud õige ettevõte.');
 
 // Mängu algseisu taastamine
 missions.reset();
@@ -151,5 +227,6 @@ assert.deepEqual(missions.getState().checkedStations, []);
 console.log('OK: Teise peatüki algseisu taastamine töötab.');
 
 db.close();
+database.close();
 
 console.log('Kõik uurimisülesande testid läbitud!');
