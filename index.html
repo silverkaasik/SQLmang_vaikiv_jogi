@@ -71,7 +71,8 @@
 </section>
 
 <section id="mission-panel" class="mission-panel" hidden>
-    <h2>Peatükk 1 – Esimesed ohumärgid</h2>
+
+    <h2 id="mission-heading">Peatükk 1 – Esimesed ohumärgid</h2>
 
     <div id="mission-task">
         <p>
@@ -89,29 +90,98 @@
 
         <details>
             <summary>Vihje</summary>
-            Kasuta korduste eemaldamiseks DISTINCT-i
-            ning tingimuste ühendamiseks AND-i ja OR-i.
+            Kasuta DISTINCT-i, AND-i ja OR-i.
             Loomarühmade väärtused on fish ja waterbird.
         </details>
     </div>
 
-    <p id="mission-feedback" role="status"></p>
-
     <div id="decision-panel" hidden>
         <h3>Esimene otsus</h3>
 
-        <p>
-            Kas tellida Kõrkjajärve ja märgala
-            varajane kaitsetegevus?
-        </p>
+        <p>Kas tellida Kõrkjajärve ja märgala varajane kaitsetegevus?</p>
 
-        <p>Maksumus: 1500 € | Ajakulu: 1 h | Riski vähendamine: 15 punkti</p>
+        <p>
+            Maksumus: 1500 € | Ajakulu: 1 h |
+            Riski vähendamine: 15 punkti
+        </p>
 
         <button id="order-protection">Telli kaitsetegevus</button>
         <button id="skip-protection">Säästa ressursse</button>
     </div>
 
+    <div id="lab-task" hidden>
+        <h3>Saasteaine tuvastamine</h3>
+
+        <p>
+            Labor on edastanud veeproovide tulemused.
+            Leia 18.06.2027 kohta iga saasteaine kood
+            ja selliste seiretulemuste arv, mille
+            warning_ratio on suurem kui 1.
+            Järjesta tulemused arvu järgi kahanevalt.
+        </p>
+
+        <p>
+            Vajalik tabel: <code>river_samples</code><br>
+            Veerud: <code>substance_code</code>,
+            <code>sample_date</code>,
+            <code>warning_ratio</code>
+        </p>
+
+        <details>
+            <summary>Vihje</summary>
+            Kasuta COUNT-i, GROUP BY-d ja ORDER BY-d.
+            Väljasta kaks veergu: aine kood ja tulemuste arv.
+        </details>
+    </div>
+
+    <div id="station-task" hidden>
+        <h3>Reostuse jälgede otsimine</h3>
+
+        <p>
+            Tuvastatud aine kood on
+            <strong id="identified-substance"></strong>.
+            Leia 18.06.2027 kolme suurima kõrvalekaldega
+            seirejaama tunnus, nimi ja hoiatussuhtarv.
+            Järjesta tulemused suurimast väikseimani.
+        </p>
+
+        <p>
+            Vajalikud tabelid: <code>stations</code> ja
+            <code>river_samples</code>.
+        </p>
+
+        <p>
+            Tabelite seos:
+            <code>stations.id = river_samples.station_id</code>
+        </p>
+
+        <details>
+            <summary>Vihje</summary>
+            Kasuta INNER JOIN-i, ORDER BY-d ja LIMIT-it.
+            Väljasta kolm veergu: jaama tunnus, nimi ja warning_ratio.
+        </details>
+    </div>
+
+    <p id="mission-feedback" role="status"></p>
+
+    <div id="map-panel" hidden>
+        <h3>Kivijõe piirkonna kaart</h3>
+
+        <div id="station-map"></div>
+
+        <div id="map-controls" hidden>
+            <p id="selected-station">
+                Vali kaardilt kontrollitav seirejaam.
+            </p>
+
+            <button id="confirm-station" disabled>
+                Kontrolli seirejaama (600 €, 1 h)
+            </button>
+        </div>
+    </div>
+
     <p id="mission-completed" hidden></p>
+
 </section>
 
 <main id="workspace" class="workspace" hidden>
