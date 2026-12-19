@@ -187,6 +187,26 @@ export class MissionEngine {
                 this.#phase = 'company-selection';
                 return true;
 
+                case 'inspection-analysis': {
+    const expected = this.#database.executeQuery(`
+        SELECT log_code, event_time, description
+        FROM inspection_logs
+        WHERE company_id = 'C01'
+        AND log_code LIKE 'H-%'
+        ORDER BY event_time, log_code
+    `);
+
+    if (!matchesRows(queryResults, expected[0].values)) {
+        return false;
+    }
+
+    this.#database.registerInspectionEvidence();
+
+    this.#phase = 'completed';
+
+    return true;
+}
+
             default:
                 return false;
         }
@@ -292,8 +312,26 @@ export class MissionEngine {
         }
 
         this.#suspectCompany = companyId;
-        this.#phase = 'completed';
+        this.#phase = 'company-inspection';
 
         return true;
     }
+inspectCompany() {
+    if (this.#phase !== 'company-inspection') {
+        throw new Error('Praegu ei saa ettevõtet kontrollida.');
+    }
+
+    this.#database.unlockChapter4(this.#suspectCompany, () => {
+        this.#game.applyAction({
+            id: 'inspection',
+            cost: 1000,
+            durationHours: 2
+        });
+    });
+
+    this.#phase = 'inspection-analysis';
+
+    return this.getState();
+}
+
 }

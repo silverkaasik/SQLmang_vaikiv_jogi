@@ -237,6 +237,52 @@
     <button id="suspect-c02">Kivijõe Keemiatööstus</button>
 </div>
 
+<div id="inspection-control" hidden>
+  <h3>Ettevõtte põhjalik kontroll</h3>
+
+  <p>
+    NordMetali (C01) tegevus vajab põhjalikumat uurimist.
+    Kontrolli ettevõtte hooldusdokumente ja võimalikke rikketeateid.
+  </p>
+
+  <p>Kontrolli maksumus: 1000 €</p>
+  <p>Ajakulu: 2 tundi</p>
+
+  <button id="inspect-company" type="button">
+    Telli ettevõtte kontroll
+  </button>
+</div>
+
+<div id="inspection-task" hidden>
+  <h3>Vastuolulised hoolduslogid</h3>
+
+  <p>
+    Leia ettevõtte C01 kõik hoolduslogid,
+    mille logikood algab tähisega H-.
+    Kuva logikood, sündmuse aeg ja kirjeldus
+    kronoloogilises järjekorras.
+  </p>
+
+  <p>Vajalik tabel: <code>inspection_logs</code></p>
+
+  <p>
+    Veerud:
+    <code>company_id, log_code, event_time, description</code>
+  </p>
+
+  <details>
+    <summary>Vihje</summary>
+    Kasuta mustri järgi otsimiseks LIKE-operaatorit
+    ning tulemuste järjestamiseks ORDER BY käsku.
+    Sama sündmuse aja korral järjesta logikoodi järgi.
+  </details>
+</div>
+
+<div id="evidence-panel" hidden>
+  <h3>Avastatud tõendid</h3>
+  <ul id="evidence-list"></ul>
+</div>
+
     <p id="mission-feedback" role="status"></p>
 
     <div id="map-panel" hidden>

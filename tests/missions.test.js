@@ -15,7 +15,9 @@ const game = new GameEngine();
 const database = createDatabaseStore(SQL, {
     schema: readFileSync('data/schema.sql', 'utf8'),
     seed: readFileSync('data/seed.sql', 'utf8'),
-    chapter3: readFileSync('data/chapter-3.sql', 'utf8')
+    chapter3: readFileSync('data/chapter-3.sql', 'utf8'),
+chapter4: readFileSync('data/chapter-4.sql', 'utf8'),
+inspectionEvidence: readFileSync('data/inspection-evidence.sql', 'utf8')
 });
 
 const missions = new MissionEngine(game, database);
@@ -214,9 +216,58 @@ assert.equal(missions.chooseCompany('C02'), false);
 assert.equal(missions.chooseCompany('C01'), true);
 
 assert.equal(missions.getState().suspectCompany, 'C01');
-assert.equal(missions.getState().phase, 'completed');
+assert.equal(missions.getState().phase, 'company-inspection');
 
 console.log('OK: Edasiseks uurimiseks on valitud õige ettevõte.');
+// Peatükk 4: ettevõtte kontroll
+assert.equal(database.tables.includes('inspection_logs'), false);
+
+missions.inspectCompany();
+
+assert.equal(game.getState().budget, 8400);
+assert.equal(game.getState().time, '14.00');
+assert.equal(game.getState().risk, 50);
+
+assert.equal(missions.getState().phase, 'inspection-analysis');
+
+assert.equal(database.tables.includes('inspection_logs'), true);
+
+console.log('OK: Ettevõtte kontroll töötab.');
+
+// Vale päring sisaldab ka asjasse mittepuutuvat tootmislogi
+const wrongLogs = database.executeQuery(`
+    SELECT log_code, event_time, description
+    FROM inspection_logs
+    ORDER BY event_time
+`);
+
+assert.equal(missions.submitResult(wrongLogs), false);
+
+assert.equal(
+    database.executeQuery('SELECT COUNT(*) FROM available_evidence')[0].values[0][0],
+    3
+);
+
+// Hoolduslogide korrektne analüüsimine
+const correctLogs = database.executeQuery(`
+    SELECT log_code, event_time, description
+    FROM inspection_logs
+    WHERE company_id = 'C01'
+    AND log_code LIKE 'H-%'
+    ORDER BY event_time, log_code
+`);
+
+assert.equal(missions.submitResult(correctLogs), true);
+assert.equal(missions.getState().phase, 'completed');
+
+assert.deepEqual(
+    database.executeQuery(`
+        SELECT id FROM available_evidence ORDER BY id
+    `)[0].values,
+    [['E01'], ['E02A'], ['E02B'], ['E03'], ['E04']]
+);
+
+console.log('OK: Hoolduslogide analüüs ja tõendite kogumine töötavad.');
 
 // Mängu algseisu taastamine
 missions.reset();

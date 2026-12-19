@@ -4,6 +4,8 @@ import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import schema from '../data/schema.sql?raw';
 import seed from '../data/seed.sql?raw';
 import chapter3 from '../data/chapter-3.sql?raw';
+import chapter4 from '../data/chapter-4.sql?raw';
+import inspectionEvidence from '../data/inspection-evidence.sql?raw';
 
 import { createDatabaseStore } from './database-core.js';
 
@@ -15,6 +17,8 @@ export async function createDatabase() {
     return createDatabaseStore(SQL, {
         schema,
         seed,
-        chapter3
+        chapter3,
+        chapter4,
+        inspectionEvidence
     });
 }

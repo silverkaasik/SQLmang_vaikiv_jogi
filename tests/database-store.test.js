@@ -8,7 +8,9 @@ const SQL = await initSqlJs();
 const database = createDatabaseStore(SQL, {
     schema: readFileSync('data/schema.sql', 'utf8'),
     seed: readFileSync('data/seed.sql', 'utf8'),
-    chapter3: readFileSync('data/chapter-3.sql', 'utf8')
+    chapter3: readFileSync('data/chapter-3.sql', 'utf8'),
+chapter4: readFileSync('data/chapter-4.sql', 'utf8'),
+inspectionEvidence: readFileSync('data/inspection-evidence.sql', 'utf8')
 });
 
 function query(sql) {
@@ -99,6 +101,57 @@ assert.deepEqual(
 );
 
 console.log('OK: Mõlemad proovitulemused on andmebaasis.');
+
+// Kontrolliandmed pole enne kontrollimist kättesaadavad
+assert.equal(database.tables.includes('inspection_logs'), false);
+
+// Ebaõnnestunud kontroll ei ava dokumente
+assert.throws(() => {
+    database.unlockChapter4('C01', () => {
+        throw new Error('Eelarvest ei piisa.');
+    });
+});
+
+assert.equal(database.tables.includes('inspection_logs'), false);
+
+// Edukas ettevõtte kontroll
+let inspectionSpent = 0;
+
+database.unlockChapter4('C01', () => {
+    inspectionSpent += 1000;
+});
+
+assert.equal(inspectionSpent, 1000);
+
+assert.deepEqual(
+    query('SELECT COUNT(*) FROM inspection_logs'),
+    [[4]]
+);
+
+assert.deepEqual(
+    query('SELECT id FROM available_evidence ORDER BY id'),
+    [['E01'], ['E02A'], ['E02B']]
+);
+
+console.log('OK: Ettevõtte kontroll ja dokumentide avamine töötavad.');
+
+// Registreerime dokumentide analüüsimisel leitud tõendid
+database.registerInspectionEvidence();
+
+assert.deepEqual(
+    query('SELECT id FROM available_evidence ORDER BY id'),
+    [['E01'], ['E02A'], ['E02B'], ['E03'], ['E04']]
+);
+
+// Korduv registreerimine ei tekita duplikaate
+database.registerInspectionEvidence();
+
+assert.deepEqual(
+    query('SELECT COUNT(*) FROM available_evidence'),
+    [[5]]
+);
+
+console.log('OK: Tõendite registreerimine töötab.');
 
 // Taastame algseisu
 database.reset();

@@ -3,9 +3,18 @@ const SEWER_SAMPLE_RESULTS = new Map([
     ['N02', 8.5]
 ]);
 
-export function createDatabaseStore(SQL, { schema, seed, chapter3 }) {
+export function createDatabaseStore(SQL, {
+    schema,
+    seed,
+    chapter3,
+    chapter4,
+    inspectionEvidence
+}) {
+    
     let db;
     let chapter3Open = false;
+    let chapter4Open = false;
+let inspectionEvidenceRegistered = false;
 
     function reset() {
         const nextDb = new SQL.Database();
@@ -25,6 +34,8 @@ export function createDatabaseStore(SQL, { schema, seed, chapter3 }) {
 
         db = nextDb;
         chapter3Open = false;
+        chapter4Open = false;
+inspectionEvidenceRegistered = false;
     }
 
     function transaction(operation) {
@@ -110,6 +121,43 @@ unlockChapter3(applyCost = () => {}) {
                 applyCost();
             });
         },
+
+unlockChapter4(companyId, applyCost) {
+    if (!chapter3Open) {
+        throw new Error('Kolmas peatükk pole veel avatud.');
+    }
+
+    if (companyId !== 'C01') {
+        throw new Error('Ettevõtte kontrolli andmed pole kättesaadavad.');
+    }
+
+    if (chapter4Open) {
+        throw new Error('Ettevõte on juba kontrollitud.');
+    }
+
+    transaction(() => {
+        db.exec(chapter4);
+        applyCost();
+    });
+
+    chapter4Open = true;
+},
+
+registerInspectionEvidence() {
+    if (!chapter4Open) {
+        throw new Error('Ettevõtet ei ole veel kontrollitud.');
+    }
+
+    if (inspectionEvidenceRegistered) {
+        return;
+    }
+
+    transaction(() => {
+        db.exec(inspectionEvidence);
+    });
+
+    inspectionEvidenceRegistered = true;
+},
 
         reset,
 
