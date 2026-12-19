@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node tests/database.test.js",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
@@ -23,5 +23,8 @@
   "homepage": "https://github.com/silverkaasik/SQLmang_vaikiv_jogi#readme",
   "devDependencies": {
     "vite": "^8.4.4"
+  },
+  "dependencies": {
+    "sql.js": "^1.17.0"
   }
 }
