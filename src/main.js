@@ -1,6 +1,7 @@
 import './style.css';
 import { createDatabase } from './db.js';
 import { GameEngine } from './game-engine.js';
+import { MissionEngine } from './missions.js';
 
 const tableList = document.querySelector('#table-list');
 const queryInput = document.querySelector('#query');
@@ -8,14 +9,26 @@ const queryForm = document.querySelector('#query-form');
 const runButton = document.querySelector('#run-query');
 const results = document.querySelector('#results');
 const status = document.querySelector('#status');
-const game = new GameEngine();
+
 const resetButton = document.querySelector('#reset-game');
+const startButton = document.querySelector('#start-investigation');
+const introPanel = document.querySelector('#intro-panel');
+const introStatus = document.querySelector('#intro-status');
+const workspace = document.querySelector('#workspace');
+
+const missionPanel = document.querySelector('#mission-panel');
+const missionTask = document.querySelector('#mission-task');
+const missionFeedback = document.querySelector('#mission-feedback');
+const decisionPanel = document.querySelector('#decision-panel');
+const missionCompleted = document.querySelector('#mission-completed');
+
+const game = new GameEngine();
+const missions = new MissionEngine(game);
 
 function renderGameState() {
     const state = game.getState();
 
     document.querySelector('#game-date').textContent = state.date;
-
     document.querySelector('#game-time').textContent = state.time;
 
     document.querySelector('#game-budget').textContent =
@@ -28,7 +41,23 @@ function renderGameState() {
         state.hoursRemaining + ' h';
 }
 
-renderGameState();
+function renderMission() {
+    const state = missions.getState();
+
+    introPanel.hidden = state.phase !== 'intro';
+    workspace.hidden = state.phase === 'intro';
+    missionPanel.hidden = state.phase === 'intro';
+
+    missionTask.hidden = state.phase !== 'investigation';
+    decisionPanel.hidden = state.phase !== 'decision';
+    missionCompleted.hidden = state.phase !== 'completed';
+
+    if (state.phase === 'completed') {
+        missionCompleted.textContent = state.protectionOrdered
+            ? 'Kaitsetegevus on tellitud. Esimene uurimisetapp lõpetatud.'
+            : 'Ressursid on säästetud. Esimene uurimisetapp lõpetatud.';
+    }
+}
 
 function renderResults(queryResults) {
     results.replaceChildren();
@@ -51,7 +80,9 @@ function renderResults(queryResults) {
 
             for (const value of row) {
                 const td = tr.insertCell();
-                td.textContent = value === null ? 'NULL' : String(value);
+                td.textContent = value === null
+                    ? 'NULL'
+                    : String(value);
             }
         }
 
@@ -59,7 +90,24 @@ function renderResults(queryResults) {
     }
 }
 
+function chooseProtection(choice) {
+    try {
+        missions.chooseProtection(choice);
+
+        missionFeedback.textContent = '';
+
+        renderGameState();
+        renderMission();
+
+    } catch (error) {
+        missionFeedback.textContent = error.message;
+    }
+}
+
 async function start() {
+    renderGameState();
+    renderMission();
+
     try {
         const database = await createDatabase();
 
@@ -70,24 +118,44 @@ async function start() {
         }
 
         status.textContent = 'Andmebaas on valmis.';
-        runButton.disabled = false;
+        introStatus.textContent = '';
 
+        runButton.disabled = false;
+        startButton.disabled = false;
         resetButton.disabled = false;
 
-resetButton.addEventListener('click', () => {
-    if (!window.confirm('Kas soovid mängu algseisu taastada?')) {
-        return;
-    }
+        startButton.addEventListener('click', () => {
+            missions.startInvestigation();
 
-    game.reset();
-    renderGameState();
+            queryInput.value = '';
+            renderMission();
 
-    queryInput.value = 'SELECT * FROM stations;';
-    results.replaceChildren();
+            queryInput.focus();
+        });
 
-    status.classList.remove('error');
-    status.textContent = 'Mängu algseis on taastatud.';
-});
+        resetButton.addEventListener('click', () => {
+            if (!window.confirm('Kas soovid mängu algseisu taastada?')) {
+                return;
+            }
+
+            missions.reset();
+
+            queryInput.value = '';
+            results.replaceChildren();
+
+            missionFeedback.textContent = '';
+            status.classList.remove('error');
+            status.textContent = 'Andmebaas on valmis.';
+
+            renderGameState();
+            renderMission();
+        });
+
+        document.querySelector('#order-protection')
+            .addEventListener('click', () => chooseProtection(true));
+
+        document.querySelector('#skip-protection')
+            .addEventListener('click', () => chooseProtection(false));
 
         queryForm.addEventListener('submit', (event) => {
             event.preventDefault();
@@ -111,15 +179,30 @@ resetButton.addEventListener('click', () => {
                     ? 'Päring õnnestus.'
                     : 'Päring ei tagastanud ridu.';
 
+                if (missions.getState().phase === 'investigation') {
+                    const solved = missions.submitResult(queryResults);
+
+                    missionFeedback.textContent = solved
+                        ? 'Kahjustatud seirejaamad on tuvastatud!'
+                        : 'Tulemus ei vasta veel uurimisülesandele. Proovi uuesti.';
+
+                    renderMission();
+                }
+
             } catch (error) {
                 status.classList.add('error');
                 status.textContent = error.message;
+
+                if (missions.getState().phase === 'investigation') {
+                    missionFeedback.textContent =
+                        'Paranda SQL-päring ja proovi uuesti.';
+                }
             }
         });
 
     } catch (error) {
-        status.classList.add('error');
-        status.textContent = error.message;
+        introStatus.textContent = error.message;
+        introStatus.classList.add('error');
     }
 }
 

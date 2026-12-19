@@ -128,3 +128,40 @@ th {
 #reset-game {
     margin-left: auto;
 }
+[hidden] {
+    display: none !important;
+}
+
+.mission-panel {
+    margin: 25px 25px 0;
+    line-height: 1.6;
+}
+
+#intro-panel {
+    max-width: 800px;
+    margin: 40px auto;
+}
+
+#mission-feedback {
+    color: #87c9a5;
+    font-weight: bold;
+}
+
+#decision-panel button {
+    margin-right: 10px;
+    margin-bottom: 10px;
+}
+
+#skip-protection {
+    background-color: #365959;
+    color: white;
+}
+
+#mission-completed {
+    color: #87c9a5;
+    font-weight: bold;
+}
+
+details {
+    margin: 15px 0;
+}

@@ -42,8 +42,80 @@
     </div>
 </header>
 
-    <main class="workspace">
-        <aside>
+<section id="intro-panel" class="mission-panel">
+    <h2>Erakorraline väljakutse</h2>
+
+    <p>
+        18. juuni 2027. Kivijõe elanikud on teatanud
+        ulatuslikust kalade suremisest. Jõe ääres on
+        märgatud ka haigeid veelinde.
+    </p>
+
+    <p>
+        Jõgi suubub Kõrkjajärve, mille ääres asub
+        kaitsealune märgala. Reostuse päritolu on teadmata.
+    </p>
+
+    <p>
+        Oled Keskkonnaameti keskkonnainspektor.
+        Sinu ülesanne on tuvastada reostuse põhjus,
+        koguda tõendeid ja vältida edasist keskkonnakahju.
+        Uurimiseks on aega kella 20.00-ni.
+    </p>
+
+    <button id="start-investigation" disabled>
+        Alusta uurimist
+    </button>
+
+    <p id="intro-status" role="status">Andmebaasi laadimine...</p>
+</section>
+
+<section id="mission-panel" class="mission-panel" hidden>
+    <h2>Peatükk 1 – Esimesed ohumärgid</h2>
+
+    <div id="mission-task">
+        <p>
+            Leia kõik unikaalsed seirejaamade tunnused,
+            kust on 18.06.2027 saabunud kalade või
+            veelindude kohta käivaid teateid.
+        </p>
+
+        <p>
+            Vajalik tabel: <code>reports</code><br>
+            Veerud: <code>station_id</code>,
+            <code>report_date</code>,
+            <code>animal_group</code>
+        </p>
+
+        <details>
+            <summary>Vihje</summary>
+            Kasuta korduste eemaldamiseks DISTINCT-i
+            ning tingimuste ühendamiseks AND-i ja OR-i.
+            Loomarühmade väärtused on fish ja waterbird.
+        </details>
+    </div>
+
+    <p id="mission-feedback" role="status"></p>
+
+    <div id="decision-panel" hidden>
+        <h3>Esimene otsus</h3>
+
+        <p>
+            Kas tellida Kõrkjajärve ja märgala
+            varajane kaitsetegevus?
+        </p>
+
+        <p>Maksumus: 1500 € | Ajakulu: 1 h | Riski vähendamine: 15 punkti</p>
+
+        <button id="order-protection">Telli kaitsetegevus</button>
+        <button id="skip-protection">Säästa ressursse</button>
+    </div>
+
+    <p id="mission-completed" hidden></p>
+</section>
+
+<main id="workspace" class="workspace" hidden>
+            <aside>
             <h2>Andmebaasi tabelid</h2>
             <ul id="table-list"></ul>
         </aside>
