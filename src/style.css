@@ -100,3 +100,31 @@ th {
         grid-template-columns: 1fr;
     }
 }
+.game-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: center;
+}
+
+.game-stats > div {
+    padding: 12px 18px;
+    background-color: #193737;
+    border-radius: 6px;
+}
+
+.game-stats span {
+    display: block;
+    font-size: 13px;
+    color: #b6cccc;
+    margin-bottom: 5px;
+}
+
+.game-stats strong {
+    font-size: 20px;
+    color: #87c9a5;
+}
+
+#reset-game {
+    margin-left: auto;
+}
