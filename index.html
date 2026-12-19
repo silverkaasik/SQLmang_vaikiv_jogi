@@ -6,10 +6,38 @@
     <title>Operatsioon: Vaikiv jõgi</title>
 </head>
 <body>
-    <main>
+
+    <header>
         <h1>Operatsioon: Vaikiv jõgi</h1>
-        <p>Keskkonnaalane SQL-uurimismäng</p>
-        <p id="status"></p>
+    </header>
+
+    <main class="workspace">
+        <aside>
+            <h2>Andmebaasi tabelid</h2>
+            <ul id="table-list"></ul>
+        </aside>
+
+        <section>
+            <h2>SQL-redaktor</h2>
+
+            <form id="query-form">
+                <label for="query">SQL-päring</label>
+
+                <textarea id="query" rows="8"
+                    spellcheck="false">SELECT * FROM stations;</textarea>
+
+                <button id="run-query" type="submit" disabled>
+                    Käivita päring
+                </button>
+            </form>
+
+            <p id="status" role="status">
+                Andmebaasi laadimine...
+            </p>
+
+            <h2>Päringu tulemused</h2>
+            <div id="results"></div>
+        </section>
     </main>
 
     <script type="module" src="/src/main.js"></script>

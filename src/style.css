@@ -1,3 +1,7 @@
+* {
+    box-sizing: border-box;
+}
+
 body {
     margin: 0;
     font-family: Arial, sans-serif;
@@ -5,11 +9,94 @@ body {
     color: #ffffff;
 }
 
-main {
-    padding: 50px;
-    text-align: center;
+header {
+    padding: 20px 30px;
+    background-color: #0a1c1c;
+    border-bottom: 1px solid #365959;
 }
 
 h1 {
     color: #87c9a5;
+}
+
+h2 {
+    font-size: 20px;
+}
+
+.workspace {
+    display: grid;
+    grid-template-columns: 250px minmax(0, 1fr);
+    gap: 25px;
+    padding: 25px;
+}
+
+aside,
+section {
+    background-color: #193737;
+    padding: 20px;
+    border-radius: 8px;
+}
+
+li {
+    margin-bottom: 12px;
+}
+
+textarea {
+    display: block;
+    width: 100%;
+    margin: 10px 0;
+    padding: 15px;
+    background-color: #0a1c1c;
+    color: #ffffff;
+    border: 1px solid #527474;
+    border-radius: 5px;
+    font-family: monospace;
+    font-size: 16px;
+}
+
+button {
+    background-color: #87c9a5;
+    color: #102a2a;
+    padding: 12px 20px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+#results {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+}
+
+th,
+td {
+    padding: 10px;
+    border: 1px solid #527474;
+    text-align: left;
+}
+
+th {
+    background-color: #0a1c1c;
+    color: #87c9a5;
+}
+
+.error {
+    color: #ff9a9a;
+}
+
+@media (max-width: 700px) {
+    .workspace {
+        grid-template-columns: 1fr;
+    }
 }
