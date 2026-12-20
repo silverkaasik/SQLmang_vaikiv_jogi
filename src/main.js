@@ -65,6 +65,19 @@ const responsePlanPanel = document.getElementById('response-plan-panel');
 const responsePlanRows = document.getElementById('response-plan-rows');
 const responsePlanSummary = document.getElementById('response-plan-summary');
 const executePlanButton = document.getElementById('execute-response-plan');
+const openReportButton = document.getElementById('open-report');
+const reportPanel = document.getElementById('report-panel');
+const reportForm = document.getElementById('report-form');
+const reportResultPanel = document.getElementById('report-result');
+const reportEvidenceOptions = document.getElementById('report-evidence-options');
+const cancelReportButton = document.getElementById('cancel-report');
+const reportError = document.getElementById('report-error');
+const reportFields = {
+    substanceCode: document.getElementById('report-substance'),
+    stationId: document.getElementById('report-station'),
+    companyId: document.getElementById('report-company'),
+    reason: document.getElementById('report-reason')
+};
 const planPhases = [
     'plan-insert', 'plan-cost', 'plan-delete', 'plan-final-cost',
     'plan-ready', 'plan-execute', 'response-completed'
@@ -214,6 +227,131 @@ function renderResponsePlan(phase) {
     responsePlanSummary.classList.toggle('error', !completed && !fits);
 }
 
+function renderReport(state) {
+    const isReport = state.phase === 'report';
+    const isEnded = state.phase === 'ended';
+    reportPanel.hidden = !isReport;
+    reportResultPanel.hidden = !isEnded;
+    openReportButton.hidden = ['intro', 'report', 'ended'].includes(state.phase);
+
+    if (isReport) {
+        const options = missions.getReportOptions();
+        const fill = (element, rows, unknown = true) => {
+            element.replaceChildren();
+            if (unknown) {
+                element.add(new Option('Ei ole tuvastatud', 'unknown'));
+            }
+            for (const [id, label] of rows) {
+                element.add(new Option(unknown ? `${id} – ${label}` : label, id));
+            }
+        };
+        fill(reportFields.substanceCode, options.substances);
+        fill(reportFields.stationId, options.stations);
+        fill(reportFields.companyId, options.companies);
+        fill(reportFields.reason, options.reasons, false);
+
+        reportEvidenceOptions.replaceChildren();
+        if (!options.evidence.length) {
+            reportEvidenceOptions.textContent = 'Uurimistoimikus pole registreeritud tõendeid.';
+        }
+        for (const [id, description] of options.evidence) {
+            const label = document.createElement('label');
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.name = 'evidence';
+            checkbox.value = id;
+            label.append(checkbox, document.createTextNode(`${id} – ${description}`));
+            reportEvidenceOptions.append(label);
+        }
+
+        const deadlineReached = game.getState().finished;
+        document.getElementById('report-deadline').textContent = deadlineReached
+            ? 'Uurimise tähtaeg on saabunud. Esita aruanne kogutud andmete põhjal.'
+            : 'Koosta uurimise kokkuvõte. Tõendamata vastused võid jätta tuvastamata.';
+        document.getElementById('report-submit-guide').textContent = deadlineReached
+            ? 'Aruande esitamisel mäng lõpeb.'
+            : 'Aruande esitamisel uurimine lõpeb. Kui soovid veel andmeid kontrollida, naase uurimise juurde.';
+        cancelReportButton.hidden = deadlineReached;
+        reportError.textContent = '';
+        return;
+    }
+
+    if (!isEnded) {
+        return;
+    }
+
+    const result = state.reportResult;
+    const outcome = document.getElementById('result-outcome');
+    outcome.textContent = result.title;
+    outcome.className = 'outcome-' + result.outcome;
+    document.getElementById('result-explanation').textContent = result.explanation;
+
+    const stats = result.statistics;
+    const statsElement = document.getElementById('result-stats');
+    statsElement.replaceChildren();
+    for (const [label, value] of [
+        ['Lõpuaeg', stats.time],
+        ['Kulutatud aeg', stats.elapsedHours + ' h'],
+        ['Kulutatud raha', stats.spent.toLocaleString('et-EE') + ' €'],
+        ['Allesjäänud eelarve', stats.budget.toLocaleString('et-EE') + ' €'],
+        ['Keskkonnarisk', stats.risk + '/100'],
+        ['Reostusallikas', stats.sourceStopped ? 'Peatatud' : 'Peatamata']
+    ]) {
+        const item = document.createElement('div');
+        const key = document.createElement('span');
+        key.textContent = label;
+        const val = document.createElement('strong');
+        val.textContent = value;
+        item.append(key, val);
+        statsElement.append(item);
+    }
+
+    const fillList = (element, values) => {
+        element.replaceChildren();
+        for (const value of values) {
+            const item = document.createElement('li');
+            item.textContent = value;
+            element.append(item);
+        }
+    };
+    const options = missions.getReportOptions();
+    const labelFor = (id, rows) => rows.find(row => row[0] === id)?.[1] ?? 'Ei ole tuvastatud';
+    const report = result.report;
+    fillList(document.getElementById('result-answers'), [
+        'Saasteaine: ' + labelFor(report.substanceCode, options.substances),
+        'Väljalaskepunkt: ' + labelFor(report.stationId, options.stations),
+        'Ettevõte: ' + labelFor(report.companyId, options.companies),
+        'Põhjus: ' + labelFor(report.reason, options.reasons),
+        'Tõendid: ' + (report.evidenceIds.join(', ') || 'Puuduvad')
+    ]);
+
+    const checks = document.getElementById('result-checks');
+    checks.replaceChildren();
+    for (const check of result.checks) {
+        const item = document.createElement('li');
+        item.className = check.passed ? 'check-passed' : 'check-unmet';
+        item.textContent = (check.passed ? 'Täidetud – ' : 'Täitmata – ') + check.label;
+        checks.append(item);
+    }
+
+    const actionNames = {
+        A01: 'Varajane järve ja märgala kaitse',
+        plant: 'Reoveepuhasti kontroll',
+        'sample-N01': 'Kanalisatsiooniproov N01',
+        'sample-N02': 'Kanalisatsiooniproov N02',
+        inspection: 'Ettevõtte kontroll',
+        A02: 'Reostusallika peatamine',
+        A03: 'Järelkontroll'
+    };
+    const actionLabels = stats.completedActions.map(id =>
+        actionNames[id] ?? (id.startsWith('station-control-')
+            ? 'Seirejaama kontroll ' + id.slice('station-control-'.length)
+            : id)
+    );
+    fillList(document.getElementById('result-actions'),
+        actionLabels.length ? actionLabels : ['Tegevusi ei sooritatud.']);
+}
+
 function renderMission() {
     const state = missions.getState();
 
@@ -237,12 +375,19 @@ const chapterFour = [
 ].includes(state.phase);
 
     const chapterFive = planPhases.includes(state.phase);
+    const chapterSix = ['report', 'ended'].includes(state.phase);
 
     introPanel.hidden = state.phase !== 'intro';
-    workspace.hidden = state.phase === 'intro';
+    workspace.hidden = state.phase === 'intro' || chapterSix;
+    missionFeedback.hidden = chapterSix;
+    if (database) {
+        runButton.disabled = chapterSix;
+    }
     missionPanel.hidden = state.phase === 'intro';
 
-if (chapterFive) {
+if (chapterSix) {
+  missionHeading.textContent = 'Peatükk 6 – Lõpparuanne';
+} else if (chapterFive) {
   missionHeading.textContent = 'Peatükk 5 – Reostuse peatamine';
 } else if (chapterFour) {
   missionHeading.textContent =
@@ -288,6 +433,7 @@ registeredEvidencePanel.hidden = ![
 renderEvidence();
 renderRegisteredEvidence();
 renderResponsePlan(state.phase);
+renderReport(state);
 
     const canSample = [
         'sewer-sampling',
@@ -496,6 +642,15 @@ function handleMissionResult(queryResults) {
     renderMission();
 }
 
+function openReport() {
+    try {
+        missions.openReport();
+        renderMission();
+    } catch (error) {
+        missionFeedback.textContent = error.message;
+    }
+}
+
 async function start() {
     renderGameState();
     renderMission();
@@ -542,6 +697,34 @@ async function start() {
             renderMission();
         });
 
+        openReportButton.addEventListener('click', openReport);
+        document.getElementById('open-final-report').addEventListener('click', openReport);
+        document.getElementById('restart-after-report').addEventListener('click', () => resetButton.click());
+        cancelReportButton.addEventListener('click', () => {
+            try {
+                missions.cancelReport();
+                renderMission();
+                queryInput.focus();
+            } catch (error) {
+                reportError.textContent = error.message;
+            }
+        });
+        reportForm.addEventListener('submit', event => {
+            event.preventDefault();
+            try {
+                const report = Object.fromEntries(
+                    Object.entries(reportFields).map(([key, element]) => [key, element.value])
+                );
+                report.evidenceIds = [...reportEvidenceOptions.querySelectorAll('input:checked')]
+                    .map(input => input.value);
+                missions.submitReport(report);
+                renderGameState();
+                renderMission();
+            } catch (error) {
+                reportError.textContent = error.message;
+            }
+        });
+
         inspectButton.addEventListener('click', inspectCompany);
         executePlanButton.addEventListener('click', executeResponsePlan);
         document.querySelector('#order-protection')
@@ -573,6 +756,10 @@ async function start() {
 
         queryForm.addEventListener('submit', (event) => {
             event.preventDefault();
+
+            if (['intro', 'report', 'ended'].includes(missions.getState().phase)) {
+                return;
+            }
 
             results.replaceChildren();
 

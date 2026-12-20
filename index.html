@@ -36,6 +36,8 @@
             <strong id="game-hours"></strong>
         </div>
 
+        <button id="open-report" type="button" hidden>Koosta lõpparuanne</button>
+
         <button id="reset-game" type="button" disabled>
             Alusta uuesti
         </button>
@@ -383,6 +385,7 @@ VALUES ('tõendi tunnus');</pre>
             Vali <code>station_id</code> ja <code>warning_ratio</code>,
             kus <code>substance_code</code> on CU.
         </details>
+        <button id="open-final-report" type="button">Koosta lõpparuanne</button>
     </div>
 
     <h3>Tegevusplaan</h3>
@@ -395,6 +398,52 @@ VALUES ('tõendi tunnus');</pre>
         </table>
     </div>
     <p id="response-plan-summary" role="status"></p>
+</div>
+
+<div id="report-panel" hidden>
+    <p id="report-deadline"></p>
+    <form id="report-form">
+        <div class="report-fields">
+            <label for="report-substance">Saasteaine
+                <select id="report-substance" name="substance"></select>
+            </label>
+            <label for="report-station">Reostuse jõkke sattumise koht
+                <select id="report-station" name="station"></select>
+            </label>
+            <label for="report-company">Vastutav ettevõte
+                <select id="report-company" name="company"></select>
+            </label>
+            <label for="report-reason">Juhtumi põhjus
+                <select id="report-reason" name="reason"></select>
+            </label>
+        </div>
+
+        <fieldset>
+            <legend>Uurimistoimiku tõendid</legend>
+            <p>Vali tõendid, millele aruandes tugined.</p>
+            <div id="report-evidence-options"></div>
+        </fieldset>
+
+        <p id="report-submit-guide">Aruande esitamisel uurimine lõpeb.</p>
+        <p id="report-error" class="error" role="status"></p>
+        <button id="submit-report" type="submit">Esita lõpparuanne</button>
+        <button id="cancel-report" type="button" class="secondary-button">Tagasi uurimise juurde</button>
+    </form>
+</div>
+
+<div id="report-result" hidden>
+    <h3 id="result-outcome"></h3>
+    <p id="result-explanation"></p>
+
+    <div class="report-stats" id="result-stats"></div>
+    <h3>Aruandes esitatud järeldused</h3>
+    <ul id="result-answers"></ul>
+    <h3>Uurimise hinnang</h3>
+    <ul id="result-checks" class="result-checks"></ul>
+    <h3>Sooritatud tegevused</h3>
+    <ul id="result-actions"></ul>
+    <p>Reostusallika peatamine ei tähenda kahjustatud ökosüsteemi kohest taastumist.</p>
+    <button id="restart-after-report" type="button">Alusta uut uurimist</button>
 </div>
 
     <p id="mission-feedback" role="status"></p>

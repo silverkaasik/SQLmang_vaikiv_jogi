@@ -1,3 +1,5 @@
+import { evaluateReport, REPORT_REASONS } from './report.js';
+
 const REQUIRED_STATIONS = ['S04', 'S05'];
 
 const STATION_IDS = [
@@ -78,6 +80,8 @@ export class MissionEngine {
     #candidateCompanies;
     #sampledBranches;
     #suspectCompany;
+    #reportPreviousPhase;
+    #reportResult;
 
     constructor(game, database = null) {
         this.#game = game;
@@ -107,11 +111,22 @@ export class MissionEngine {
         this.#candidateCompanies = [];
         this.#sampledBranches = new Set();
         this.#suspectCompany = null;
+        this.#reportPreviousPhase = null;
+        this.#reportResult = null;
 
         return this.getState();
     }
 
+    #syncDeadline() {
+        if (this.#game.getState().finished &&
+            !['intro', 'report', 'ended'].includes(this.#phase)) {
+            this.#reportPreviousPhase = this.#phase;
+            this.#phase = 'report';
+        }
+    }
+
     getState() {
+        this.#syncDeadline();
         return {
             phase: this.#phase,
             protectionOrdered: this.#protectionOrdered,
@@ -121,7 +136,8 @@ export class MissionEngine {
             dischargeStation: this.#dischargeStation,
             candidateCompanies: [...this.#candidateCompanies],
             sampledBranches: [...this.#sampledBranches],
-            suspectCompany: this.#suspectCompany
+            suspectCompany: this.#suspectCompany,
+            reportResult: this.#reportResult ? structuredClone(this.#reportResult) : null
         };
     }
 
@@ -136,6 +152,7 @@ export class MissionEngine {
     }
 
     submitResult(queryResults) {
+        this.#syncDeadline();
         switch (this.#phase) {
             case 'investigation':
                 if (!isFirstMissionSolved(queryResults)) {
@@ -230,6 +247,7 @@ export class MissionEngine {
     }
 
     chooseProtection(orderProtection) {
+        this.#syncDeadline();
         if (this.#phase !== 'decision' ||
             typeof orderProtection !== 'boolean') {
             throw new Error('Praegu ei saa seda otsust teha.');
@@ -251,6 +269,7 @@ export class MissionEngine {
     }
 
     controlStation(stationId) {
+        this.#syncDeadline();
         if (this.#phase !== 'station-control') {
             throw new Error('Praegu ei saa seirejaama kontrollida.');
         }
@@ -290,6 +309,7 @@ export class MissionEngine {
     }
 
     collectSewerSample(branchId) {
+        this.#syncDeadline();
         if (!['sewer-sampling', 'company-selection'].includes(this.#phase)) {
             throw new Error('Praegu ei saa veeproove tellida.');
         }
@@ -316,6 +336,7 @@ export class MissionEngine {
     }
 
     chooseCompany(companyId) {
+        this.#syncDeadline();
         if (this.#phase !== 'company-selection') {
             throw new Error('Praegu ei saa ettevõtet valida.');
         }
@@ -335,6 +356,7 @@ export class MissionEngine {
     }
 
  registerEvidence(sql) {
+  this.#syncDeadline();
   if (this.#phase !== 'evidence-registration') {
     throw new Error('Tõendite registreerimine ei ole praegu lubatud.');
   }
@@ -350,6 +372,7 @@ export class MissionEngine {
 }
    
 changeResponsePlan(sql) {
+    this.#syncDeadline();
     const modes = {
         'plan-insert': 'insert',
         'plan-delete': 'delete',
@@ -376,6 +399,7 @@ changeResponsePlan(sql) {
 }
 
 executeResponsePlan() {
+    this.#syncDeadline();
     if (this.#phase !== 'plan-execute') {
         throw new Error('Reageerimisplaan ei ole käivitamiseks valmis.');
     }
@@ -402,7 +426,78 @@ executeResponsePlan() {
     return this.getState();
 }
 
+openReport() {
+    this.#syncDeadline();
+    if (this.#phase === 'report') {
+        return this.getState();
+    }
+    if (['intro', 'ended'].includes(this.#phase)) {
+        throw new Error('Lõpparuannet ei saa praegu avada.');
+    }
+
+    this.#reportPreviousPhase = this.#phase;
+    this.#phase = 'report';
+    return this.getState();
+}
+
+cancelReport() {
+    if (this.#phase !== 'report' || this.#game.getState().finished) {
+        throw new Error('Uurimise juurde tagasi minna ei saa.');
+    }
+
+    this.#phase = this.#reportPreviousPhase;
+    this.#reportPreviousPhase = null;
+    return this.getState();
+}
+
+getReportOptions() {
+    const tables = this.#database?.tables ?? [];
+    const read = (table, sql) => tables.includes(table)
+        ? this.#database.executeQuery(sql)[0]?.values ?? []
+        : [];
+    return {
+        substances: read('substances', 'SELECT code, name FROM substances ORDER BY code;'),
+        stations: read('stations', 'SELECT id, name FROM stations ORDER BY id;'),
+        companies: read('companies', 'SELECT id, name FROM companies ORDER BY id;'),
+        reasons: REPORT_REASONS.map(row => [...row]),
+        evidence: read('case_evidence', `
+            SELECT a.id, a.description
+            FROM case_evidence AS c
+            INNER JOIN available_evidence AS a ON a.id = c.evidence_id
+            ORDER BY a.id;
+        `)
+    };
+}
+
+submitReport(report) {
+    this.#syncDeadline();
+    if (this.#phase !== 'report') {
+        throw new Error('Lõpparuannet ei saa praegu esitada.');
+    }
+
+    const options = this.getReportOptions();
+    const knownOrUnknown = (value, rows) =>
+        value === 'unknown' || rows.some(row => row[0] === value);
+    if (!report ||
+        !knownOrUnknown(report.substanceCode, options.substances) ||
+        !knownOrUnknown(report.stationId, options.stations) ||
+        !knownOrUnknown(report.companyId, options.companies) ||
+        !options.reasons.some(row => row[0] === report.reason) ||
+        !Array.isArray(report.evidenceIds) ||
+        new Set(report.evidenceIds).size !== report.evidenceIds.length ||
+        report.evidenceIds.some(id => !options.evidence.some(row => row[0] === id))) {
+        throw new Error('Aruanne sisaldab tundmatuid andmeid või registreerimata tõendeid.');
+    }
+
+    this.#reportResult = evaluateReport(report, this.#game.getState());
+    this.#game.finish();
+    this.#phase = 'ended';
+    this.#reportPreviousPhase = null;
+    return this.getState();
+}
+
 inspectCompany() {
+    this.#syncDeadline();
     if (this.#phase !== 'company-inspection') {
         throw new Error('Praegu ei saa ettevõtet kontrollida.');
     }

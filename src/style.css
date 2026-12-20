@@ -289,3 +289,88 @@ details {
 #response-plan-summary {
     font-weight: bold;
 }
+
+
+.report-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px;
+    margin: 20px 0;
+}
+
+.report-fields label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.report-fields select {
+    background: #0a1c1c;
+    color: white;
+    padding: 12px;
+    border: 1px solid #527474;
+    border-radius: 5px;
+    font: inherit;
+    width: 100%;
+}
+
+#report-form fieldset {
+    border: 1px solid #527474;
+    border-radius: 6px;
+    padding: 16px;
+}
+
+#report-evidence-options label {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+#report-evidence-options input {
+    accent-color: #87c9a5;
+    margin-top: 5px;
+}
+
+.secondary-button {
+    background: #365959;
+    color: white;
+    margin-left: 10px;
+}
+
+.report-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+    gap: 12px;
+    margin: 18px 0;
+}
+
+.report-stats > div {
+    background: #102a2a;
+    padding: 14px;
+    border: 1px solid #365959;
+    border-radius: 6px;
+}
+
+.report-stats span,
+.report-stats strong {
+    display: block;
+}
+
+.report-stats span {
+    font-size: 13px;
+    color: #b6cccc;
+}
+
+.report-stats strong {
+    font-size: 20px;
+    margin-top: 4px;
+}
+
+.outcome-success, .check-passed { color: #87c9a5; }
+.outcome-partial, .check-unmet { color: #e6b85c; }
+.outcome-failure { color: #ff9a9a; }
+
+#result-outcome {
+    font-size: 30px;
+}

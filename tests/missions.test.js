@@ -366,24 +366,27 @@ assert.throws(() => database.executeQuery('SELECT * FROM response_plan;'));
 console.log('OK: Teise peatüki algseisu taastamine töötab.');
 
 // Võrdlusproovita läbimäng peab samuti lubama reageerimisele jõuda.
-function prepareApprovedResponse() {
+function prepareApprovedResponse({ protection = false, bothSamples = false } = {}) {
     missions.reset();
     missions.startInvestigation();
     const query = sql => {
         assert.equal(missions.submitResult(database.executeQuery(sql)), true);
     };
     query("SELECT DISTINCT station_id FROM reports WHERE report_date = '2027-06-18' AND (animal_group = 'fish' OR animal_group = 'waterbird');");
-    missions.chooseProtection(false);
+    missions.chooseProtection(protection);
     query("SELECT substance_code, COUNT(*) FROM river_samples WHERE sample_date='2027-06-18' AND warning_ratio>1 GROUP BY substance_code ORDER BY COUNT(*) DESC, substance_code;");
     query("SELECT s.id,s.name,r.warning_ratio FROM river_samples r INNER JOIN stations s ON r.station_id=s.id WHERE r.sample_date='2027-06-18' AND r.substance_code='CU' ORDER BY r.warning_ratio DESC,s.id LIMIT 3;");
     missions.controlStation('S03');
     query("SELECT DISTINCT c.id,c.name,c.sewer_branch FROM companies c INNER JOIN company_substances cs ON c.id=cs.company_id WHERE c.sector IN ('metal','chemical') AND cs.substance_code='CU' AND c.sewer_branch IS NOT NULL;");
+    if (bothSamples) missions.collectSewerSample('N01');
     missions.collectSewerSample('N02');
     query("SELECT branch_id,warning_ratio FROM sewer_samples WHERE substance_code='CU' AND warning_ratio>1 ORDER BY warning_ratio DESC;");
     missions.chooseCompany('C01');
     missions.inspectCompany();
     query("SELECT log_code,event_time,description FROM inspection_logs WHERE company_id='C01' AND log_code LIKE 'H-%' ORDER BY event_time,log_code;");
-    missions.registerEvidence("INSERT INTO case_evidence VALUES ('E01'),('E02B'),('E03'),('E04');");
+    missions.registerEvidence(bothSamples
+        ? "INSERT INTO case_evidence VALUES ('E01'),('E02A'),('E02B'),('E03'),('E04');"
+        : "INSERT INTO case_evidence VALUES ('E01'),('E02B'),('E03'),('E04');");
     missions.changeResponsePlan("INSERT INTO response_plan (action_id, company_id) VALUES ('A02','C01'),('A03',NULL);");
     query(planCost);
     missions.changeResponsePlan("DELETE FROM response_plan WHERE action_id='A90';");
@@ -411,6 +414,87 @@ prepareApprovedResponse();
 missions.executeResponsePlan();
 assert.equal(missions.getState().phase, 'response-completed');
 console.log('OK: Puuduv eelarve või aeg tõkestab kogu plaani; nelja tõendiga reageerimine töötab.');
+
+const correctReport = {
+    substanceCode: 'CU',
+    stationId: 'S03',
+    companyId: 'C01',
+    reason: 'equipment-failure-unreported',
+    evidenceIds: ['E01', 'E02A', 'E02B', 'E03', 'E04']
+};
+
+// Nelja tõendiga lõpetatud uurimine annab osalise edu.
+missions.openReport();
+assert.equal(missions.getState().phase, 'report');
+assert.equal(missions.getReportOptions().evidence.length, 4);
+assert.throws(() => missions.submitReport(correctReport));
+const partial = missions.submitReport({
+    ...correctReport,
+    evidenceIds: ['E01', 'E02B', 'E03', 'E04']
+}).reportResult;
+assert.equal(partial.outcome, 'partial');
+assert.equal(missions.getState().phase, 'ended');
+assert.equal(game.getState().finished, true);
+assert.throws(() => missions.openReport());
+assert.throws(() => missions.executeResponsePlan());
+assert.equal(missions.submitResult(database.executeQuery('SELECT * FROM reports;')), false);
+console.log('OK: Nelja tõendiga aruanne annab osalise edu ja uurimine lõpeb.');
+
+// Optimaalne tervikläbimäng annab täieliku edu.
+prepareApprovedResponse({ protection: true, bothSamples: true });
+missions.executeResponsePlan();
+missions.openReport();
+const full = missions.submitReport(correctReport).reportResult;
+assert.equal(full.outcome, 'success');
+assert.equal(full.statistics.time, '17.00');
+assert.equal(full.statistics.budget, 3900);
+assert.equal(full.statistics.risk, 45);
+assert.equal(full.statistics.spent, 8100);
+assert.ok(full.checks.every(check => check.passed));
+assert.throws(() => missions.submitReport(correctReport));
+console.log('OK: Täielik edu ja optimaalse läbimängu lõpparvestus töötavad.');
+
+// Aruande võib avada ja sulgeda enne tähtaja saabumist.
+// Tõendamata aruanne lõpetab uurimise ebaõnnestumisega.
+missions.reset();
+missions.startInvestigation();
+missions.openReport();
+assert.equal(missions.getReportOptions().companies.length, 0);
+assert.deepEqual(missions.getReportOptions().evidence, []);
+missions.cancelReport();
+assert.equal(missions.getState().phase, 'investigation');
+missions.openReport();
+const unknownReport = {
+    substanceCode: 'unknown',
+    stationId: 'unknown',
+    companyId: 'unknown',
+    reason: 'unknown',
+    evidenceIds: []
+};
+assert.throws(() => missions.submitReport({ ...unknownReport, evidenceIds: ['E99'] }));
+const failed = missions.submitReport(unknownReport).reportResult;
+assert.equal(failed.outcome, 'failure');
+assert.equal(failed.statistics.elapsedHours, 0);
+assert.equal(game.getState().finished, true);
+assert.throws(() => game.applyAction({ id: 'later', cost: 0, durationHours: 1 }));
+console.log('OK: Varajane lõpparuanne, tõendite valideerimine ja ebaõnnestumine töötavad.');
+
+// Tähtajaks liigub mäng automaatselt aruandele; enam ei saa uurida.
+prepareApprovedResponse();
+game.applyAction({ id: 'deadline-test', cost: 0, durationHours: game.getState().hoursRemaining });
+assert.equal(missions.getState().phase, 'report');
+assert.throws(() => missions.cancelReport());
+assert.throws(() => missions.executeResponsePlan());
+assert.equal(missions.submitResult(database.executeQuery('SELECT * FROM reports;')), false);
+assert.equal(missions.submitReport({
+    ...correctReport,
+    evidenceIds: ['E01', 'E02B', 'E03', 'E04']
+}).reportResult.outcome, 'partial');
+missions.reset();
+assert.equal(missions.getState().reportResult, null);
+assert.equal(missions.getState().phase, 'intro');
+assert.deepEqual(game.getState(), initialState);
+console.log('OK: Tähtaeg, lõpparuandest väljumise kaitse ja täielik taaskäivitus töötavad.');
 
 db.close();
 database.close();

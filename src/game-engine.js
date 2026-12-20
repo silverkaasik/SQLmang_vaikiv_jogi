@@ -35,6 +35,11 @@ export class GameEngine {
         };
     }
 
+    finish() {
+        this.#state.finished = true;
+        return this.getState();
+    }
+
     applyActions(actions, onComplete = () => {}) {
         if (!Array.isArray(actions) || actions.length === 0 || typeof onComplete !== 'function') {
             throw new Error('Vigane tegevusplaan.');
