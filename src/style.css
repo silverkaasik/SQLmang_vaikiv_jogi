@@ -374,3 +374,54 @@ details {
 #result-outcome {
     font-size: 30px;
 }
+
+
+#query-editor {
+    margin: 10px 0;
+    min-width: 0;
+}
+
+.editor-help, .schema-help {
+    font-size: 13px;
+    color: #b6cccc;
+}
+
+#table-list {
+    list-style: none;
+    padding: 0;
+}
+
+#table-list > li {
+    margin-bottom: 5px;
+}
+
+#table-list details {
+    margin: 0;
+    border-bottom: 1px solid #365959;
+    padding: 8px 0;
+    overflow-wrap: anywhere;
+}
+
+#table-list summary {
+    cursor: pointer;
+    font-weight: bold;
+    color: #87c9a5;
+}
+
+.schema-columns, .schema-relations {
+    list-style: none;
+    padding-left: 12px;
+    font-size: 13px;
+}
+
+.schema-columns li, .schema-relations li {
+    margin: 8px 0;
+}
+
+.schema-columns code, .schema-type {
+    display: block;
+}
+
+.schema-type, .schema-relations {
+    color: #b6cccc;
+}

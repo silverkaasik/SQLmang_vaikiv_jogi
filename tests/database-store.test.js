@@ -21,6 +21,14 @@ function query(sql) {
 
 // Kolmanda peatüki andmed on alguses lukus
 assert.equal(database.tables.includes('companies'), false);
+const initialSchema = database.getSchema();
+assert.deepEqual(initialSchema.map(table => table.name), ['reports', 'river_samples', 'stations', 'substances']);
+const reports = initialSchema.find(table => table.name === 'reports');
+assert.equal(reports.columns.find(column => column.name === 'id').primaryKey, true);
+assert.equal(reports.columns.find(column => column.name === 'report_date').type, 'TEXT');
+assert.deepEqual(reports.foreignKeys, [
+    { column: 'station_id', targetTable: 'stations', targetColumn: 'id' }
+]);
 
 assert.throws(() => query('SELECT * FROM companies'));
 
@@ -40,6 +48,9 @@ console.log('OK: Mängija ei saa algandmeid kustutada.');
 database.unlockChapter3();
 
 assert.equal(database.tables.includes('companies'), true);
+assert.ok(database.getSchema().some(table => table.name === 'companies'));
+assert.deepEqual(database.getSchema().find(table => table.name === 'sewer_samples')
+    .foreignKeys.map(key => key.targetTable).sort(), ['companies', 'substances']);
 
 assert.deepEqual(
     query('SELECT COUNT(*) FROM sewer_samples'),
@@ -157,6 +168,7 @@ console.log('OK: Tõendite registreerimine töötab.');
 
 // Taastame algseisu
 database.reset();
+assert.deepEqual(database.getSchema(), initialSchema);
 
 assert.equal(database.tables.includes('companies'), false);
 

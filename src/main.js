@@ -5,11 +5,11 @@ import { MissionEngine } from './missions.js';
 import { createStationMap } from './map.js';
 
 const tableList = document.querySelector('#table-list');
-const queryInput = document.querySelector('#query');
 const queryForm = document.querySelector('#query-form');
 const runButton = document.querySelector('#run-query');
 const results = document.querySelector('#results');
 const status = document.querySelector('#status');
+let queryEditor = null;
 
 const resetButton = document.querySelector('#reset-game');
 const startButton = document.querySelector('#start-investigation');
@@ -105,13 +105,62 @@ const queryPhases = [
   'plan-final-cost'
 ];
 
+let renderedSchemaKey = '';
+
 function renderTableList() {
+    const schema = database.getSchema();
+    const schemaKey = JSON.stringify(schema);
+    if (renderedSchemaKey === schemaKey) {
+        return;
+    }
+    renderedSchemaKey = schemaKey;
+    queryEditor.setSchema(schema);
+
+    const opened = new Set(
+        [...tableList.querySelectorAll('details[open]')].map(element => element.dataset.table)
+    );
     tableList.replaceChildren();
 
-    for (const table of database.tables) {
+    for (const table of schema) {
         const item = document.createElement('li');
-        item.textContent = table;
-        tableList.appendChild(item);
+        const details = document.createElement('details');
+        details.dataset.table = table.name;
+        details.open = opened.has(table.name);
+
+        const heading = document.createElement('summary');
+        heading.textContent = table.name;
+        details.append(heading);
+
+        const columns = document.createElement('ul');
+        columns.className = 'schema-columns';
+        for (const column of table.columns) {
+            const row = document.createElement('li');
+            const name = document.createElement('code');
+            name.textContent = column.name;
+            const type = document.createElement('span');
+            type.className = 'schema-type';
+            const tags = [];
+            if (column.primaryKey) tags.push('PK');
+            if (table.foreignKeys.some(key => key.column === column.name)) tags.push('FK');
+            type.textContent = (column.type || 'määramata') +
+                (tags.length ? ' · ' + tags.join(', ') : '');
+            row.append(name, type);
+            columns.append(row);
+        }
+        details.append(columns);
+
+        if (table.foreignKeys.length) {
+            const relations = document.createElement('ul');
+            relations.className = 'schema-relations';
+            for (const key of table.foreignKeys) {
+                const relation = document.createElement('li');
+                relation.textContent = `${key.column} → ${key.targetTable}.${key.targetColumn}`;
+                relations.append(relation);
+            }
+            details.append(relations);
+        }
+        item.append(details);
+        tableList.append(item);
     }
 }
 
@@ -656,6 +705,12 @@ async function start() {
     renderMission();
 
     try {
+        const { createSqlEditor } = await import('./sql-editor.js');
+        queryEditor = createSqlEditor(document.querySelector('#query-editor'), {
+            onRun: () => {
+                if (!runButton.disabled) queryForm.requestSubmit();
+            }
+        });
         database = await createDatabase();
 
         missions.setDatabase(database);
@@ -671,10 +726,10 @@ async function start() {
         startButton.addEventListener('click', () => {
             missions.startInvestigation();
 
-            queryInput.value = '';
+            queryEditor.setValue('');
             renderMission();
 
-            queryInput.focus();
+            queryEditor.focus();
         });
 
         resetButton.addEventListener('click', () => {
@@ -685,7 +740,7 @@ async function start() {
             missions.reset();
 
             selectedStation = null;
-            queryInput.value = '';
+            queryEditor.setValue('');
             results.replaceChildren();
 
             missionFeedback.textContent = '';
@@ -704,7 +759,7 @@ async function start() {
             try {
                 missions.cancelReport();
                 renderMission();
-                queryInput.focus();
+                queryEditor.focus();
             } catch (error) {
                 reportError.textContent = error.message;
             }
@@ -763,7 +818,7 @@ async function start() {
 
             results.replaceChildren();
 
-            const sql = queryInput.value.trim();
+            const sql = queryEditor.getValue().trim();
 
             if (!sql) {
                 status.classList.remove('error');

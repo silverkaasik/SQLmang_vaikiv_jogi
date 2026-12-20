@@ -73,6 +73,33 @@ inspectionEvidenceRegistered = false;
             return result[0]?.values.flat() ?? [];
         },
 
+        getSchema() {
+            return this.tables.map(name => {
+                // Nimed pärinevad SQLite'i enda skeemist, mitte mängija sisendist.
+                const quoted = '"' + name.replaceAll('"', '""') + '"';
+                const columns = db.exec(
+                    'PRAGMA main.table_info(' + quoted + ');'
+                )[0]?.values ?? [];
+                const references = db.exec(
+                    'PRAGMA main.foreign_key_list(' + quoted + ');'
+                )[0]?.values ?? [];
+
+                return {
+                    name,
+                    columns: columns.map(([, column, type, notNull, defaultValue, primaryKey]) => ({
+                        name: column,
+                        type,
+                        notNull: Boolean(notNull),
+                        defaultValue,
+                        primaryKey: Boolean(primaryKey)
+                    })),
+                    foreignKeys: references.map(([, , targetTable, column, targetColumn]) => ({
+                        column, targetTable, targetColumn
+                    }))
+                };
+            });
+        },
+
         executeQuery(sql) {
             const queryDb = new SQL.Database(db.export());
 

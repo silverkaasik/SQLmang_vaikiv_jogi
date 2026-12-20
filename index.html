@@ -470,7 +470,8 @@ VALUES ('tõendi tunnus');</pre>
 
 <main id="workspace" class="workspace" hidden>
             <aside>
-            <h2>Andmebaasi tabelid</h2>
+            <h2>Andmebaasi skeem</h2>
+            <p class="schema-help">Ava tabel, et näha veerge, andmetüüpe ja seoseid.</p>
             <ul id="table-list"></ul>
         </aside>
 
@@ -478,10 +479,9 @@ VALUES ('tõendi tunnus');</pre>
             <h2>SQL-redaktor</h2>
 
             <form id="query-form">
-                <label for="query">SQL-päring</label>
-
-                <textarea id="query" rows="8"
-                    spellcheck="false">SELECT * FROM stations;</textarea>
+                <div id="query-label">SQL-päring</div>
+                <div id="query-editor"></div>
+                <p class="editor-help">Ctrl + Space – soovitused · Ctrl + Enter – käivita päring.</p>
 
                 <button id="run-query" type="submit" disabled>
                     Käivita päring
