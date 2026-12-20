@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node tests/database.test.js && node tests/game-engine.test.js && node tests/missions.test.js && node tests/database-store.test.js  && node tests/evidence-registration.test.js && node tests/sql-editor.test.js",
+    "test": "node tests/database.test.js && node tests/game-engine.test.js && node tests/missions.test.js && node tests/database-store.test.js  && node tests/evidence-registration.test.js && node tests/sql-editor.test.js && node tests/sql-coverage.test.js",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"

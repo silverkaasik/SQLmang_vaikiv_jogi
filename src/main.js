@@ -3,6 +3,7 @@ import { createDatabase } from './db.js';
 import { GameEngine } from './game-engine.js';
 import { MissionEngine } from './missions.js';
 import { createStationMap } from './map.js';
+import { SqlCoverage, SQL_TECHNIQUES } from './sql-coverage.js';
 
 const tableList = document.querySelector('#table-list');
 const queryForm = document.querySelector('#query-form');
@@ -17,6 +18,8 @@ const startButton = document.querySelector('#start-investigation');
 const introPanel = document.querySelector('#intro-panel');
 const introStatus = document.querySelector('#intro-status');
 const workspace = document.querySelector('#workspace');
+const gameLayout = document.querySelector('#game-layout');
+const coverage = new SqlCoverage();
 
 const missionPanel = document.querySelector('#mission-panel');
 const missionHeading = document.querySelector('#mission-heading');
@@ -106,6 +109,60 @@ const queryPhases = [
 ];
 
 let renderedSchemaKey = '';
+
+// Optional practice prompts use tables available from the beginning of the game.
+const practicePrompts = {
+    SELECT: 'Kuva teadete registri veerud.',
+    FROM: 'Loe tabelist reports andmeid.',
+    DISTINCT: 'Leia kordusteta loomagrupid tabelist reports.',
+    WHERE: 'Filtreeri reports-tabelist ühe päeva teateid.',
+    'Võrdlustehted': 'Leia river_samples read, mille warning_ratio on suurem kui 1.',
+    AND: 'Filtreeri teateid korraga kuupäeva ja loomarühma järgi.',
+    OR: 'Leia teated kalade või veelindude kohta.',
+    IN: 'Vali reports-tabelist jaamad S04 ja S05 IN-tingimusega.',
+    LIKE: 'Leia reports-tabelist jaamatunnused, mis algavad S0-ga.',
+    'ORDER BY': 'Järjesta river_samples read warning_ratio järgi.',
+    LIMIT: 'Kuva ainult kolm kõrgeimat hoiatussuhtarvu.',
+    'INNER JOIN … ON': 'Ühenda reports ja stations seirejaama tunnuse järgi.',
+    COUNT: 'Loenda tabelis reports olevad teated.',
+    SUM: 'Arvuta action_catalog tabelis tegevuste kogumaksumus (tabel avaneb 5. peatükis).',
+    'GROUP BY': 'Loenda teated loomarühmade kaupa.',
+    INSERT: 'Registreeri tõendeid ja lisa tegevused plaani vastavas etapis.',
+    UPDATE: 'Kinnita plaani mustandid vastavas etapis.',
+    DELETE: 'Eemalda plaanist ebasobiv mustand vastavas etapis.'
+};
+
+function renderCoverageList(element, state, showPractice = false) {
+    element.replaceChildren();
+    for (const technique of SQL_TECHNIQUES) {
+        const used = state.used.includes(technique);
+        const item = document.createElement('li');
+        item.className = used ? 'coverage-used' : 'coverage-missing';
+        const label = document.createElement('span');
+        label.textContent = (used ? '✓ ' : '○ ') + technique;
+        label.setAttribute('aria-label', technique + (used ? ': kasutatud' : ': kasutamata'));
+        item.append(label);
+        if (!used && showPractice) {
+            const hint = document.createElement('small');
+            hint.textContent = practicePrompts[technique];
+            item.append(hint);
+        }
+        element.append(item);
+    }
+}
+
+function renderCoverage() {
+    const state = coverage.getState();
+    document.getElementById('coverage-heading').textContent =
+        `SQL-võtted (${state.completedCount}/${state.total})`;
+    document.getElementById('coverage-progress').value = state.completedCount;
+    renderCoverageList(document.getElementById('coverage-list'), state, true);
+}
+
+function setMissionFeedback(message, kind = 'success') {
+    missionFeedback.textContent = message;
+    missionFeedback.dataset.kind = kind;
+}
 
 function renderTableList() {
     const schema = database.getSchema();
@@ -320,6 +377,12 @@ function renderReport(state) {
         document.getElementById('report-submit-guide').textContent = deadlineReached
             ? 'Aruande esitamisel mäng lõpeb.'
             : 'Aruande esitamisel uurimine lõpeb. Kui soovid veel andmeid kontrollida, naase uurimise juurde.';
+        const skills = coverage.getState();
+        document.getElementById('report-coverage-guide').textContent = skills.missing.length
+            ? `SQL-võtteid kasutatud ${skills.completedCount}/${skills.total}. Puudu: ${skills.missing.join(', ')}. ` +
+              (deadlineReached ? 'Täielik SQL-oskuste katvus jäi saavutamata.' :
+                  'Soovi korral naase uurimise juurde ja harjuta puuduvaid võtteid.')
+            : 'Kõik 18 kohustuslikku SQL-võtet on kasutatud.';
         cancelReportButton.hidden = deadlineReached;
         reportError.textContent = '';
         return;
@@ -329,6 +392,12 @@ function renderReport(state) {
         return;
     }
 
+    const skills = coverage.getState();
+    document.getElementById('result-coverage').textContent =
+        `${skills.completedCount}/${skills.total} SQL-võtet kasutatud. ` +
+        (skills.missing.length ? 'Õppeülesande SQL-katvus on osaline.' : 'Õppeülesande SQL-katvus on täielik.') +
+        ' SQL-oskuste katvus on uurimise tulemusest eraldi.';
+    renderCoverageList(document.getElementById('result-coverage-list'), skills);
     const result = state.reportResult;
     const outcome = document.getElementById('result-outcome');
     outcome.textContent = result.title;
@@ -427,12 +496,15 @@ const chapterFour = [
     const chapterSix = ['report', 'ended'].includes(state.phase);
 
     introPanel.hidden = state.phase !== 'intro';
+    gameLayout.hidden = state.phase === 'intro';
+    gameLayout.classList.toggle('report-layout', chapterSix);
     workspace.hidden = state.phase === 'intro' || chapterSix;
     missionFeedback.hidden = chapterSix;
     if (database) {
         runButton.disabled = chapterSix;
     }
     missionPanel.hidden = state.phase === 'intro';
+    renderCoverage();
 
 if (chapterSix) {
   missionHeading.textContent = 'Peatükk 6 – Lõpparuanne';
@@ -566,15 +638,15 @@ function chooseProtection(choice) {
     try {
         missions.chooseProtection(choice);
 
-        missionFeedback.textContent = choice
+        setMissionFeedback(choice
             ? 'Kaitsetegevus on tellitud. Alusta laborianalüüside uurimist.'
-            : 'Ressursid on säästetud. Alusta laborianalüüside uurimist.';
+            : 'Ressursid on säästetud. Alusta laborianalüüside uurimist.');
 
         renderGameState();
         renderMission();
 
     } catch (error) {
-        missionFeedback.textContent = error.message;
+        setMissionFeedback(error.message, 'error');
     }
 }
 
@@ -586,9 +658,9 @@ function controlSelectedStation() {
     try {
         const correct = missions.controlStation(selectedStation);
 
-        missionFeedback.textContent = correct
+        setMissionFeedback(correct
             ? 'Puhasti kontroll õnnestus. Ettevõtete register on nüüd kättesaadav.'
-            : 'Kontroll ei tuvastanud reostuse jõkke sattumise kohta. Uuri seiretulemusi edasi.';
+            : 'Kontroll ei tuvastanud reostuse jõkke sattumise kohta. Uuri seiretulemusi edasi.', correct ? 'success' : 'warning');
 
         selectedStation = null;
 
@@ -597,7 +669,7 @@ function controlSelectedStation() {
         renderMission();
 
     } catch (error) {
-        missionFeedback.textContent = error.message;
+        setMissionFeedback(error.message, 'error');
     }
 }
 
@@ -605,14 +677,13 @@ function collectSample(branchId) {
     try {
         missions.collectSewerSample(branchId);
 
-        missionFeedback.textContent =
-            `Proov ${branchId} on lisatud andmebaasi. Uuri laboritulemusi.`;
+        setMissionFeedback(`Proov ${branchId} on lisatud andmebaasi. Uuri laboritulemusi.`);
 
         renderGameState();
         renderMission();
 
     } catch (error) {
-        missionFeedback.textContent = error.message;
+        setMissionFeedback(error.message, 'error');
     }
 }
 
@@ -624,10 +695,9 @@ function inspectCompany() {
     renderGameState();
     renderMission();
 
-    missionFeedback.textContent =
-      'Ettevõtte kontroll on lõpetatud. Uued dokumendid on kättesaadavad.';
+    setMissionFeedback('Ettevõtte kontroll on lõpetatud. Uued dokumendid on kättesaadavad.');
   } catch (error) {
-    missionFeedback.textContent = error.message;
+    setMissionFeedback(error.message, 'error');
   }
 }
 
@@ -635,14 +705,14 @@ function selectCompany(companyId) {
     try {
         const correct = missions.chooseCompany(companyId);
 
-        missionFeedback.textContent = correct
+        setMissionFeedback(correct
             ? 'Valitud ettevõte vajab põhjalikumat kontrolli.'
-            : 'See ettevõte ei vasta proovide tulemustele. Uuri kanalisatsiooniharude andmeid.';
+            : 'See ettevõte ei vasta proovide tulemustele. Uuri kanalisatsiooniharude andmeid.', correct ? 'success' : 'warning');
 
         renderMission();
 
     } catch (error) {
-        missionFeedback.textContent = error.message;
+        setMissionFeedback(error.message, 'error');
     }
 }
 
@@ -652,10 +722,9 @@ function executeResponsePlan() {
         renderGameState();
         renderTableList();
         renderMission();
-        missionFeedback.textContent =
-            'Reostusallikas on peatatud. Järelkontrolli tulemused on kättesaadavad.';
+        setMissionFeedback('Reostusallikas on peatatud. Järelkontrolli tulemused on kättesaadavad.');
     } catch (error) {
-        missionFeedback.textContent = error.message;
+        setMissionFeedback(error.message, 'error');
     }
 }
 
@@ -669,8 +738,7 @@ function handleMissionResult(queryResults) {
     const solved = missions.submitResult(queryResults);
 
     if (!solved) {
-        missionFeedback.textContent =
-            'Tulemus ei vasta veel uurimisülesandele. Proovi uuesti.';
+        setMissionFeedback('Tulemus ei vasta veel uurimisülesandele. Proovi uuesti.', 'warning');
 
         return;
     }
@@ -686,7 +754,7 @@ function handleMissionResult(queryResults) {
   'plan-final-cost': 'Parandatud plaani maksumus on tuvastatud.'
 };
 
-    missionFeedback.textContent = messages[phase];
+    setMissionFeedback(messages[phase]);
 
     renderMission();
 }
@@ -696,7 +764,7 @@ function openReport() {
         missions.openReport();
         renderMission();
     } catch (error) {
-        missionFeedback.textContent = error.message;
+        setMissionFeedback(error.message, 'error');
     }
 }
 
@@ -738,12 +806,13 @@ async function start() {
             }
 
             missions.reset();
+            coverage.reset();
 
             selectedStation = null;
             queryEditor.setValue('');
             results.replaceChildren();
 
-            missionFeedback.textContent = '';
+            setMissionFeedback('');
             status.classList.remove('error');
             status.textContent = 'Andmebaas on valmis.';
 
@@ -837,23 +906,26 @@ try {
 
     if (phase === 'evidence-registration') {
         const result = missions.registerEvidence(sql);
+        coverage.record(sql, 'INSERT');
         status.textContent = `Registreeritud uusi tõendeid: ${result.added}.`;
-        missionFeedback.textContent =
-            `Uurimistoimikus on ${result.registered}/${result.available} tõendit.`;
+        setMissionFeedback(`Uurimistoimikus on ${result.registered}/${result.available} tõendit.`);
     } else if (['plan-insert', 'plan-delete', 'plan-ready'].includes(phase)) {
         const result = missions.changeResponsePlan(sql);
+        coverage.record(sql, {
+            'plan-insert': 'INSERT', 'plan-delete': 'DELETE', 'plan-ready': 'UPDATE'
+        }[phase]);
         if (result.approved) {
             status.textContent = `Kinnitatud tegevusi: ${result.approved}.`;
-            missionFeedback.textContent = missions.getState().phase === 'plan-execute'
+            setMissionFeedback(missions.getState().phase === 'plan-execute'
                 ? 'Mõlemad tegevused on kinnitatud. Plaani saab käivitada.'
-                : 'Kinnita ka ülejäänud mustandtegevus.';
+                : 'Kinnita ka ülejäänud mustandtegevus.');
         } else {
             status.textContent = result.added
                 ? `Plaani lisatud tegevusi: ${result.added}.`
                 : `Plaanist eemaldatud tegevusi: ${result.removed}.`;
-            missionFeedback.textContent = result.added
+            setMissionFeedback(result.added
                 ? 'Tegevusplaan on uuendatud.'
-                : 'Ebasobiv tegevus on plaanist eemaldatud.';
+                : 'Ebasobiv tegevus on plaanist eemaldatud.');
         }
     } else {
         throw readError;
@@ -867,6 +939,8 @@ try {
     return;
 }
 
+                coverage.record(sql);
+                renderCoverage();
                 renderResults(queryResults);
 
                 status.classList.remove('error');
@@ -883,8 +957,7 @@ try {
                 status.textContent = error.message;
 
                 if (queryPhases.includes(missions.getState().phase)) {
-                    missionFeedback.textContent =
-                        'Paranda SQL-päring ja proovi uuesti.';
+                    setMissionFeedback('Paranda SQL-päring ja proovi uuesti.', 'error');
                 }
             }
         });

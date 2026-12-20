@@ -72,6 +72,7 @@
     <p id="intro-status" role="status">Andmebaasi laadimine...</p>
 </section>
 
+<main id="game-layout" class="game-layout" hidden>
 <section id="mission-panel" class="mission-panel" hidden>
 
     <h2 id="mission-heading">Peatükk 1 – Esimesed ohumärgid</h2>
@@ -424,6 +425,7 @@ VALUES ('tõendi tunnus');</pre>
             <div id="report-evidence-options"></div>
         </fieldset>
 
+        <p id="report-coverage-guide"></p>
         <p id="report-submit-guide">Aruande esitamisel uurimine lõpeb.</p>
         <p id="report-error" class="error" role="status"></p>
         <button id="submit-report" type="submit">Esita lõpparuanne</button>
@@ -440,6 +442,9 @@ VALUES ('tõendi tunnus');</pre>
     <ul id="result-answers"></ul>
     <h3>Uurimise hinnang</h3>
     <ul id="result-checks" class="result-checks"></ul>
+    <h3>SQL-oskuste kokkuvõte</h3>
+    <p id="result-coverage"></p>
+    <ul id="result-coverage-list" class="coverage-list result-coverage-list"></ul>
     <h3>Sooritatud tegevused</h3>
     <ul id="result-actions"></ul>
     <p>Reostusallika peatamine ei tähenda kahjustatud ökosüsteemi kohest taastumist.</p>
@@ -468,11 +473,17 @@ VALUES ('tõendi tunnus');</pre>
 
 </section>
 
-<main id="workspace" class="workspace" hidden>
+<div id="workspace" class="workspace" hidden>
             <aside>
             <h2>Andmebaasi skeem</h2>
             <p class="schema-help">Ava tabel, et näha veerge, andmetüüpe ja seoseid.</p>
             <ul id="table-list"></ul>
+            <details id="sql-coverage-panel" class="sql-coverage">
+                <summary id="coverage-heading">SQL-võtted (0/18)</summary>
+                <progress id="coverage-progress" value="0" max="18" aria-labelledby="coverage-heading"></progress>
+                <p class="schema-help">Arvesse lähevad käivitatud päringud ja lubatud andmemuudatused. Puuduvaid lugemisvõtteid saad harjutada ka lisaandmeid uurides.</p>
+                <ul id="coverage-list" class="coverage-list"></ul>
+            </details>
         </aside>
 
         <section>
@@ -495,7 +506,8 @@ VALUES ('tõendi tunnus');</pre>
             <h2>Päringu tulemused</h2>
             <div id="results"></div>
         </section>
-    </main>
+    </div>
+</main>
 
     <script type="module" src="/src/main.js"></script>
 </body>

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { GameEngine } from '../src/game-engine.js';
 import { MissionEngine } from '../src/missions.js';
+import { SqlCoverage } from '../src/sql-coverage.js';
 import { createDatabaseStore } from '../src/database-core.js';
 
 const SQL = await initSqlJs();
@@ -369,8 +370,18 @@ console.log('OK: Teise peatüki algseisu taastamine töötab.');
 function prepareApprovedResponse({ protection = false, bothSamples = false } = {}) {
     missions.reset();
     missions.startInvestigation();
+    const coverage = new SqlCoverage();
     const query = sql => {
         assert.equal(missions.submitResult(database.executeQuery(sql)), true);
+        coverage.record(sql);
+    };
+    const register = sql => {
+        missions.registerEvidence(sql);
+        coverage.record(sql, 'INSERT');
+    };
+    const change = (sql, mutation) => {
+        missions.changeResponsePlan(sql);
+        coverage.record(sql, mutation);
     };
     query("SELECT DISTINCT station_id FROM reports WHERE report_date = '2027-06-18' AND (animal_group = 'fish' OR animal_group = 'waterbird');");
     missions.chooseProtection(protection);
@@ -384,15 +395,17 @@ function prepareApprovedResponse({ protection = false, bothSamples = false } = {
     missions.chooseCompany('C01');
     missions.inspectCompany();
     query("SELECT log_code,event_time,description FROM inspection_logs WHERE company_id='C01' AND log_code LIKE 'H-%' ORDER BY event_time,log_code;");
-    missions.registerEvidence(bothSamples
+    register(bothSamples
         ? "INSERT INTO case_evidence VALUES ('E01'),('E02A'),('E02B'),('E03'),('E04');"
         : "INSERT INTO case_evidence VALUES ('E01'),('E02B'),('E03'),('E04');");
-    missions.changeResponsePlan("INSERT INTO response_plan (action_id, company_id) VALUES ('A02','C01'),('A03',NULL);");
+    change("INSERT INTO response_plan (action_id, company_id) VALUES ('A02','C01'),('A03',NULL);", "INSERT");
     query(planCost);
-    missions.changeResponsePlan("DELETE FROM response_plan WHERE action_id='A90';");
+    change("DELETE FROM response_plan WHERE action_id='A90';", "DELETE");
     query(planCost);
-    missions.changeResponsePlan("UPDATE response_plan SET status='approved' WHERE action_id IN ('A02','A03') AND status='draft';");
+    change("UPDATE response_plan SET status='approved' WHERE action_id IN ('A02','A03') AND status='draft';", "UPDATE");
     assert.equal(missions.getState().phase, 'plan-execute');
+    assert.equal(coverage.getState().completedCount, 18);
+    assert.deepEqual(coverage.getState().missing, []);
 }
 
 for (const setup of [
@@ -452,7 +465,7 @@ assert.equal(full.statistics.risk, 45);
 assert.equal(full.statistics.spent, 8100);
 assert.ok(full.checks.every(check => check.passed));
 assert.throws(() => missions.submitReport(correctReport));
-console.log('OK: Täielik edu ja optimaalse läbimängu lõpparvestus töötavad.');
+console.log('OK: Täielik edu, optimaalse läbimängu lõpparvestus ja kõik 18 SQL-võtet on kontrollitud.');
 
 // Aruande võib avada ja sulgeda enne tähtaja saabumist.
 // Tõendamata aruanne lõpetab uurimise ebaõnnestumisega.
