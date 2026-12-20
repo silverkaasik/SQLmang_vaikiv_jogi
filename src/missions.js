@@ -207,6 +207,23 @@ export class MissionEngine {
     return true;
 }
 
+            case 'plan-cost':
+            case 'plan-final-cost': {
+                const expected = this.#database.executeQuery(`
+                    SELECT SUM(a.cost)
+                    FROM response_plan AS p
+                    INNER JOIN action_catalog AS a ON p.action_id = a.id
+                    WHERE p.status = 'draft';
+                `);
+                if (!matchesRows(queryResults, expected[0].values)) {
+                    return false;
+                }
+                this.#phase = this.#phase === 'plan-cost'
+                    ? 'plan-delete'
+                    : 'plan-ready';
+                return true;
+            }
+
             default:
                 return false;
         }
@@ -325,12 +342,32 @@ export class MissionEngine {
   const result = this.#database.executeEvidenceInsert(sql);
 
   if (result.registered === result.available) {
-    this.#phase = 'completed';
+    this.#database.unlockResponsePlan();
+    this.#phase = 'plan-insert';
   }
 
   return result;
 }
    
+changeResponsePlan(sql) {
+    if (!['plan-insert', 'plan-delete'].includes(this.#phase)) {
+        throw new Error('Reageerimisplaani ei saa praegu muuta.');
+    }
+
+    const inserting = this.#phase === 'plan-insert';
+    const result = this.#database.executePlanChange(
+        sql, inserting ? 'insert' : 'delete'
+    );
+
+    if (inserting && ['A02', 'A03', 'A90'].every(id => result.actionIds.includes(id))) {
+        this.#phase = 'plan-cost';
+    } else if (!inserting) {
+        this.#phase = 'plan-final-cost';
+    }
+
+    return result;
+}
+
 inspectCompany() {
     if (this.#phase !== 'company-inspection') {
         throw new Error('Praegu ei saa ettevõtet kontrollida.');

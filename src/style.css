@@ -281,3 +281,11 @@ details {
     margin-right: 10px;
     margin-bottom: 10px;
 }
+
+.plan-table-wrap {
+    overflow-x: auto;
+}
+
+#response-plan-summary {
+    font-weight: bold;
+}

@@ -61,6 +61,11 @@ const registeredEvidenceList =
 const evidenceProgress =
   document.getElementById('evidence-progress');
 
+const responsePlanPanel = document.getElementById('response-plan-panel');
+const responsePlanRows = document.getElementById('response-plan-rows');
+const responsePlanSummary = document.getElementById('response-plan-summary');
+const planPhases = ['plan-insert', 'plan-cost', 'plan-delete', 'plan-final-cost', 'plan-ready'];
+
 let database = null;
 let selectedStation = null;
 
@@ -78,7 +83,9 @@ const queryPhases = [
   'station-analysis',
   'company-analysis',
   'sewer-sampling',
-  'inspection-analysis'
+  'inspection-analysis',
+  'plan-cost',
+  'plan-final-cost'
 ];
 
 function renderTableList() {
@@ -159,6 +166,50 @@ function renderRegisteredEvidence() {
   }
 }
 
+function renderResponsePlan(phase) {
+    responsePlanPanel.hidden = !planPhases.includes(phase);
+    responsePlanRows.replaceChildren();
+    responsePlanSummary.textContent = '';
+
+    if (responsePlanPanel.hidden || !database) {
+        return;
+    }
+
+    for (const taskPhase of planPhases) {
+        document.getElementById(taskPhase + '-task').hidden = phase !== taskPhase;
+    }
+
+    const rows = database.executeQuery(`
+        SELECT p.action_id, a.name, p.company_id, a.cost, a.duration_hours, p.status
+        FROM response_plan AS p
+        INNER JOIN action_catalog AS a ON p.action_id = a.id
+        ORDER BY p.action_id;
+    `)[0]?.values ?? [];
+
+    let total = 0;
+    let hours = 0;
+    for (const [id, name, company, cost, duration, status] of rows) {
+        const tr = responsePlanRows.insertRow();
+        for (const value of [
+            id, name, company ?? '—', cost.toLocaleString('et-EE') + ' €',
+            duration + ' h', status === 'draft' ? 'Mustand' : status
+        ]) {
+            tr.insertCell().textContent = value;
+        }
+        total += cost;
+        hours += duration;
+    }
+    const state = game.getState();
+    responsePlanSummary.textContent =
+        `Kogumaksumus: ${total.toLocaleString('et-EE')} € · Ajakulu: ${hours} h. ` +
+        (total <= state.budget && hours <= state.hoursRemaining
+            ? 'Plaan mahub eelarvesse ja ajapiirangusse.'
+            : 'Plaan ületab vaba eelarvet või aega.');
+    responsePlanSummary.classList.toggle(
+        'error', total > state.budget || hours > state.hoursRemaining
+    );
+}
+
 function renderMission() {
     const state = missions.getState();
 
@@ -181,11 +232,15 @@ const chapterFour = [
   'completed'
 ].includes(state.phase);
 
+    const chapterFive = planPhases.includes(state.phase);
+
     introPanel.hidden = state.phase !== 'intro';
     workspace.hidden = state.phase === 'intro';
     missionPanel.hidden = state.phase === 'intro';
 
-if (chapterFour) {
+if (chapterFive) {
+  missionHeading.textContent = 'Peatükk 5 – Reostuse peatamine';
+} else if (chapterFour) {
   missionHeading.textContent =
     'Peatükk 4 – Vastuolulised dokumendid';
 } else if (chapterThree) {
@@ -228,6 +283,7 @@ registeredEvidencePanel.hidden = ![
 ].includes(state.phase);
 renderEvidence();
 renderRegisteredEvidence();
+renderResponsePlan(state.phase);
 
     const canSample = [
         'sewer-sampling',
@@ -413,7 +469,9 @@ function handleMissionResult(queryResults) {
   'station-analysis': 'Seirejaamad on tuvastatud. Vali kontrollikoht.',
   'company-analysis': 'Kahtlusalused on tuvastatud. Telli veeproovid.',
   'sewer-sampling': 'Reostunud kanalisatsiooniharu on tuvastatud.',
-  'inspection-analysis': 'Hoolduslogide vastuolu on tuvastatud. Tõendid E03 ja E04 on avastatud.'
+  'inspection-analysis': 'Hoolduslogide vastuolu on tuvastatud. Tõendid E03 ja E04 on avastatud.',
+  'plan-cost': 'Esialgse plaani maksumus on tuvastatud. Eemalda mittesihitud tegevus A90.',
+  'plan-final-cost': 'Parandatud plaani maksumus on tuvastatud.'
 };
 
     missionFeedback.textContent = messages[phase];
@@ -515,24 +573,31 @@ try {
   queryResults = database.executeQuery(sql);
 
 } catch (readError) {
-  if (missions.getState().phase !== 'evidence-registration') {
-    throw readError;
-  }
+    const phase = missions.getState().phase;
 
-  const result = missions.registerEvidence(sql);
+    if (phase === 'evidence-registration') {
+        const result = missions.registerEvidence(sql);
+        status.textContent = `Registreeritud uusi tõendeid: ${result.added}.`;
+        missionFeedback.textContent =
+            `Uurimistoimikus on ${result.registered}/${result.available} tõendit.`;
+    } else if (['plan-insert', 'plan-delete'].includes(phase)) {
+        const result = missions.changeResponsePlan(sql);
+        status.textContent = result.added
+            ? `Plaani lisatud tegevusi: ${result.added}.`
+            : `Plaanist eemaldatud tegevusi: ${result.removed}.`;
+        missionFeedback.textContent = result.added
+            ? 'Tegevusplaan on uuendatud.'
+            : 'Ebasobiv tegevus on plaanist eemaldatud.';
+    } else {
+        throw readError;
+    }
 
-  status.classList.remove('error');
+    status.classList.remove('error');
+    renderGameState();
+    renderMission();
+    renderTableList();
 
-  status.textContent =
-    `Registreeritud uusi tõendeid: ${result.added}.`;
-
-  missionFeedback.textContent =
-    `Uurimistoimikus on ${result.registered}/${result.available} tõendit.`;
-
-  renderGameState();
-  renderMission();
-
-  return;
+    return;
 }
 
                 renderResults(queryResults);

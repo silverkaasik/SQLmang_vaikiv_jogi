@@ -314,6 +314,66 @@ VALUES ('tõendi tunnus');</pre>
   <ul id="evidence-list"></ul>
 </div>
 
+<div id="response-plan-panel" hidden>
+    <div id="plan-insert-task" hidden>
+        <h3>Koosta reageerimisplaan</h3>
+        <p>Uurimistoimik kinnitab reostuse allika. Kriisimeeskond on lisanud A90 mustandi.
+            Lisa plaani reostusallika peatamine (A02, sihtettevõte C01) ja järelkontroll
+            (A03, ettevõte puudub). Tegevusi veel ei käivitata.</p>
+        <p>Tabel: <code>response_plan</code>. Veerud:
+            <code>action_id</code>, <code>company_id</code>, <code>status</code> (vaikimisi draft).</p>
+        <details><summary>Vihje</summary>
+            Kasuta <code>INSERT INTO ... VALUES (...), (...)</code>.
+            Kui ettevõtet pole, kasuta SQL-i väärtust <code>NULL</code>.
+        </details>
+    </div>
+
+    <div id="plan-cost-task" hidden>
+        <h3>Arvuta plaani kogumaksumus</h3>
+        <p>Leia kõigi mustandtegevuste kogumaksumus ühe arvväärtusena.
+            Võrdle tulemust järelejäänud eelarvega.</p>
+        <p>Tabelid: <code>response_plan</code> ja <code>action_catalog</code>.
+            Seos: <code>response_plan.action_id = action_catalog.id</code>.</p>
+        <details><summary>Vihje</summary>
+            Kasuta <code>SUM(cost)</code>, INNER JOIN-i ja tingimust
+            <code>status = 'draft'</code>.
+        </details>
+    </div>
+
+    <div id="plan-delete-task" hidden>
+        <h3>Eemalda ebasobiv tegevus</h3>
+        <p>Üldine järve taastamine (A90) ei peata praegust reostusallikat ja muudab plaani liiga kulukaks -
+            eemalda ainult selle tegevuse mustand. A02 ja A03 peavad alles jääma.</p>
+        <details><summary>Vihje</summary>
+            Kasuta <code>DELETE FROM response_plan</code> koos tingimustega
+            <code>action_id</code> ja <code>status</code>.
+        </details>
+    </div>
+
+    <div id="plan-final-cost-task" hidden>
+        <h3>Kontrolli parandatud plaani</h3>
+        <p>Arvuta uuesti mustandplaani kogumaksumus SUM-funktsiooniga.
+            Kui plaan mahub eelarvesse ja ajapiirangusse, on see kinnitamiseks valmis.</p>
+    </div>
+
+    <div id="plan-ready-task" hidden>
+        <h3>Reageerimisplaan on koostatud</h3>
+        <p>Valitud on reostusallika peatamine ja järelkontroll.
+            Tegevused on endiselt mustandid; nende kinnitamine on järgmine uurimisetapp.</p>
+    </div>
+
+    <h3>Tegevusplaan</h3>
+    <div class="plan-table-wrap">
+        <table>
+            <thead>
+                <tr><th>Tunnus</th><th>Tegevus</th><th>Ettevõte</th><th>Maksumus</th><th>Ajakulu</th><th>Olek</th></tr>
+            </thead>
+            <tbody id="response-plan-rows"></tbody>
+        </table>
+    </div>
+    <p id="response-plan-summary" role="status"></p>
+</div>
+
     <p id="mission-feedback" role="status"></p>
 
     <div id="map-panel" hidden>

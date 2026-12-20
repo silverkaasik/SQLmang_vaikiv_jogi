@@ -8,13 +8,15 @@ export function createDatabaseStore(SQL, {
     seed,
     chapter3,
     chapter4,
-    inspectionEvidence
+    inspectionEvidence,
+    responsePlan
 }) {
     
     let db;
     let chapter3Open = false;
     let chapter4Open = false;
 let inspectionEvidenceRegistered = false;
+    let responsePlanOpen = false;
 
     function reset() {
         const nextDb = new SQL.Database();
@@ -36,6 +38,7 @@ let inspectionEvidenceRegistered = false;
         chapter3Open = false;
         chapter4Open = false;
 inspectionEvidenceRegistered = false;
+        responsePlanOpen = false;
     }
 
     function transaction(operation) {
@@ -284,6 +287,121 @@ executeEvidenceInsert(sql) {
     sandbox.close();
   }
 },
+
+        unlockResponsePlan() {
+            if (!inspectionEvidenceRegistered) {
+                throw new Error('Uurimistoimik ei ole veel avatud.');
+            }
+            if (responsePlanOpen) {
+                return;
+            }
+
+            const remaining = db.exec(`
+                SELECT COUNT(*) FROM available_evidence AS a
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM case_evidence AS c
+                    WHERE c.evidence_id = a.id
+                );
+            `)[0].values[0][0];
+
+            if (remaining !== 0) {
+                throw new Error('Registreeri esmalt kõik avastatud tõendid.');
+            }
+
+            transaction(() => db.exec(responsePlan));
+            responsePlanOpen = true;
+        },
+
+        executePlanChange(sql, mode) {
+            if (!responsePlanOpen) {
+                throw new Error('Reageerimisplaan ei ole veel avatud.');
+            }
+            if (!['insert', 'delete'].includes(mode)) {
+                throw new Error('Selles etapis ei saa plaani muuta.');
+            }
+
+            // Käivita mängija SQL tervikliku andmebaasi koopias.
+            // Põhiandmebaasi jõuavad üksnes kontrollitud plaanirea muudatused.
+            const sandbox = new SQL.Database(db.export());
+            const readSchema = (connection) => JSON.stringify(
+                connection.exec(`
+                    SELECT type, name, tbl_name, sql
+                    FROM main.sqlite_master
+                    ORDER BY type, name;
+                `)
+            );
+            const schemaBefore = readSchema(db);
+            const protectedTables = db.exec(`
+                SELECT name FROM main.sqlite_master
+                WHERE type = 'table'
+                  AND name NOT LIKE 'sqlite_%'
+                  AND name <> 'response_plan'
+                ORDER BY name;
+            `)[0].values.flat();
+            const tableSnapshot = (connection, table) => {
+                const quoted = '"' + table.replaceAll('"', '""') + '"';
+                const rows = connection.exec(
+                    'SELECT * FROM main.' + quoted
+                )[0]?.values ?? [];
+                return JSON.stringify(rows.map(row => JSON.stringify(row)).sort());
+            };
+            const readPlan = (connection) => connection.exec(`
+                SELECT action_id, company_id, status
+                FROM main.response_plan ORDER BY action_id;
+            `)[0]?.values ?? [];
+            const before = readPlan(db);
+            const sameRow = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+            try {
+                sandbox.run('PRAGMA foreign_keys = ON');
+                sandbox.exec(sql);
+
+                if (readSchema(sandbox) !== schemaBefore ||
+                    protectedTables.some(table =>
+                        tableSnapshot(db, table) !== tableSnapshot(sandbox, table))) {
+                    throw new Error('Kaitstud andmeid ega andmebaasi struktuuri ei tohi muuta.');
+                }
+
+                const after = readPlan(sandbox);
+                const additions = after.filter(row => !before.some(old => sameRow(old, row)));
+                const removals = before.filter(row => !after.some(next => sameRow(next, row)));
+
+                if (mode === 'insert') {
+                    if (removals.length || !additions.length ||
+                        additions.some(([id, company, status]) =>
+                            status !== 'draft' ||
+                            !((id === 'A02' && company === 'C01') ||
+                              (id === 'A03' && company === null)))) {
+                        throw new Error('Lisa ainult A02 ettevõttele C01 ja A03 ilma ettevõtteta (mustandina).');
+                    }
+                    transaction(() => {
+                        for (const row of additions) {
+                            db.run(`
+                                INSERT INTO response_plan (action_id, company_id, status)
+                                VALUES (?, ?, ?)
+                            `, row);
+                        }
+                    });
+                } else {
+                    if (additions.length || removals.length !== 1 ||
+                        !sameRow(removals[0], ['A90', null, 'draft'])) {
+                        throw new Error('Eemalda plaanist ainult ebasobiv mustand A90.');
+                    }
+                    transaction(() => db.run(`
+                        DELETE FROM response_plan
+                        WHERE action_id = 'A90' AND status = 'draft';
+                    `));
+                }
+
+                return {
+                    added: additions.length,
+                    removed: removals.length,
+                    actionIds: after.map(row => row[0])
+                };
+            } finally {
+                sandbox.close();
+            }
+        },
 
         reset,
 

@@ -17,7 +17,8 @@ const database = createDatabaseStore(SQL, {
   seed: readSql('seed.sql'),
   chapter3: readSql('chapter-3.sql'),
   chapter4: readSql('chapter-4.sql'),
-  inspectionEvidence: readSql('inspection-evidence.sql')
+  inspectionEvidence: readSql('inspection-evidence.sql'),
+  responsePlan: readSql('chapter-5.sql')
 });
 
 function registeredEvidence() {
@@ -102,12 +103,59 @@ assert.deepEqual(registeredEvidence(), [
   ['E04']
 ]);
 
+// Reageerimisplaan avaneb ka nelja tõendiga.
+database.unlockResponsePlan();
+const planRows = () => database.executeQuery(
+  'SELECT action_id, company_id, status FROM response_plan ORDER BY action_id;'
+)[0]?.values ?? [];
+assert.deepEqual(planRows(), [['A90', null, 'draft']]);
+
+// Vigane ettevõte, kaitstud andmete muutmine ja skeemimuutus ei tohi midagi salvestada.
+for (const sql of [
+  "INSERT INTO response_plan VALUES ('A02', 'C99', 'draft');",
+  "INSERT INTO response_plan VALUES ('A02', 'C01', 'approved');",
+  "INSERT INTO response_plan VALUES ('A02', 'C01', 'draft'); UPDATE companies SET name = 'Muudetud';",
+  "INSERT INTO response_plan VALUES ('A02', 'C01', 'draft'); CREATE TABLE extra (id);",
+  "DELETE FROM response_plan WHERE action_id = 'A90';",
+  "INSERT INTO response_plan VALUES ('A02', 'C01', 'draft'); INVALID SQL;"
+]) {
+  assert.throws(() => database.executePlanChange(sql, 'insert'));
+  assert.deepEqual(planRows(), [['A90', null, 'draft']]);
+}
+
+database.executePlanChange(`
+  INSERT INTO response_plan (action_id, company_id)
+  SELECT 'A02', id FROM companies WHERE id = 'C01'
+  UNION ALL SELECT 'A03', NULL;
+`, 'insert');
+assert.deepEqual(planRows(), [
+  ['A02', 'C01', 'draft'], ['A03', null, 'draft'], ['A90', null, 'draft']
+]);
+assert.throws(() => database.executePlanChange(
+  "DELETE FROM response_plan WHERE action_id = 'A02';", 'delete'
+));
+assert.throws(() => database.executePlanChange(
+  "DELETE FROM response_plan WHERE action_id = 'A90'; DELETE FROM case_evidence;", 'delete'
+));
+assert.equal(planRows().length, 3);
+
+database.executePlanChange(
+  "DELETE FROM response_plan WHERE action_id = 'A90' AND status = 'draft';", 'delete'
+);
+assert.equal(planRows().length, 2);
+assert.equal(registeredEvidence().length, 4);
+
 // Uue mängu alustamisel taastatakse algseis.
 database.reset();
 
 assert.throws(() => {
   database.executeQuery('SELECT * FROM case_evidence;');
 });
+
+assert.throws(() => database.executeQuery('SELECT * FROM response_plan;'));
+assert.throws(() => database.executePlanChange(
+  "INSERT INTO response_plan VALUES ('A02', 'C01', 'draft');", 'insert'
+));
 
 database.close();
 

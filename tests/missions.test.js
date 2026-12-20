@@ -17,7 +17,8 @@ const database = createDatabaseStore(SQL, {
     seed: readFileSync('data/seed.sql', 'utf8'),
     chapter3: readFileSync('data/chapter-3.sql', 'utf8'),
 chapter4: readFileSync('data/chapter-4.sql', 'utf8'),
-inspectionEvidence: readFileSync('data/inspection-evidence.sql', 'utf8')
+inspectionEvidence: readFileSync('data/inspection-evidence.sql', 'utf8'),
+    responsePlan: readFileSync('data/chapter-5.sql', 'utf8')
 });
 
 const missions = new MissionEngine(game, database);
@@ -280,10 +281,34 @@ missions.registerEvidence(`
 
 assert.equal(
   missions.getState().phase,
-  'completed'
+  'plan-insert'
 );
 
-console.log('OK: Tõendite registreerimine lõpetab neljanda peatüki.');
+const beforePlan = game.getState();
+assert.throws(() => missions.changeResponsePlan(
+    "INSERT INTO response_plan VALUES ('A02', 'C02', 'draft');"
+));
+missions.changeResponsePlan("INSERT INTO response_plan (action_id, company_id) VALUES ('A02', 'C01');");
+assert.equal(missions.getState().phase, 'plan-insert');
+missions.changeResponsePlan("INSERT INTO response_plan (action_id, company_id) VALUES ('A03', NULL);");
+assert.equal(missions.getState().phase, 'plan-cost');
+
+const planCost = `
+    SELECT SUM(a.cost) AS total_cost
+    FROM response_plan AS p
+    INNER JOIN action_catalog AS a ON p.action_id = a.id
+    WHERE p.status = 'draft';
+`;
+assert.equal(missions.submitResult([{columns: ['total_cost'], values: [[3600]]}]), false);
+assert.equal(missions.submitResult(database.executeQuery(planCost)), true);
+assert.equal(missions.getState().phase, 'plan-delete');
+assert.throws(() => missions.changeResponsePlan("DELETE FROM response_plan;"));
+missions.changeResponsePlan("DELETE FROM response_plan WHERE action_id = 'A90' AND status = 'draft';");
+assert.equal(missions.getState().phase, 'plan-final-cost');
+assert.equal(missions.submitResult(database.executeQuery(planCost)), true);
+assert.equal(missions.getState().phase, 'plan-ready');
+assert.deepEqual(game.getState(), beforePlan);
+console.log('OK: Reageerimisplaani koostamine, maksumuse analüüs ja eemaldamine töötavad.');
 
 assert.deepEqual(
     database.executeQuery(`
