@@ -64,7 +64,11 @@ const evidenceProgress =
 const responsePlanPanel = document.getElementById('response-plan-panel');
 const responsePlanRows = document.getElementById('response-plan-rows');
 const responsePlanSummary = document.getElementById('response-plan-summary');
-const planPhases = ['plan-insert', 'plan-cost', 'plan-delete', 'plan-final-cost', 'plan-ready'];
+const executePlanButton = document.getElementById('execute-response-plan');
+const planPhases = [
+    'plan-insert', 'plan-cost', 'plan-delete', 'plan-final-cost',
+    'plan-ready', 'plan-execute', 'response-completed'
+];
 
 let database = null;
 let selectedStation = null;
@@ -192,7 +196,7 @@ function renderResponsePlan(phase) {
         const tr = responsePlanRows.insertRow();
         for (const value of [
             id, name, company ?? '—', cost.toLocaleString('et-EE') + ' €',
-            duration + ' h', status === 'draft' ? 'Mustand' : status
+            duration + ' h', ({ draft: 'Mustand', approved: 'Kinnitatud', completed: 'Sooritatud' })[status] ?? status
         ]) {
             tr.insertCell().textContent = value;
         }
@@ -200,14 +204,14 @@ function renderResponsePlan(phase) {
         hours += duration;
     }
     const state = game.getState();
-    responsePlanSummary.textContent =
-        `Kogumaksumus: ${total.toLocaleString('et-EE')} € · Ajakulu: ${hours} h. ` +
-        (total <= state.budget && hours <= state.hoursRemaining
-            ? 'Plaan mahub eelarvesse ja ajapiirangusse.'
-            : 'Plaan ületab vaba eelarvet või aega.');
-    responsePlanSummary.classList.toggle(
-        'error', total > state.budget || hours > state.hoursRemaining
-    );
+    const completed = phase === 'response-completed';
+    const fits = total <= state.budget && hours <= state.hoursRemaining;
+    responsePlanSummary.textContent = completed
+        ? `Tegevustele kulus ${total.toLocaleString('et-EE')} € ja ${hours} h.`
+        : `Kogumaksumus: ${total.toLocaleString('et-EE')} € · Ajakulu: ${hours} h. ` +
+            (fits ? 'Plaan mahub eelarvesse ja ajapiirangusse.'
+                : 'Plaan ületab vaba eelarvet või aega.');
+    responsePlanSummary.classList.toggle('error', !completed && !fits);
 }
 
 function renderMission() {
@@ -447,6 +451,19 @@ function selectCompany(companyId) {
     }
 }
 
+function executeResponsePlan() {
+    try {
+        missions.executeResponsePlan();
+        renderGameState();
+        renderTableList();
+        renderMission();
+        missionFeedback.textContent =
+            'Reostusallikas on peatatud. Järelkontrolli tulemused on kättesaadavad.';
+    } catch (error) {
+        missionFeedback.textContent = error.message;
+    }
+}
+
 function handleMissionResult(queryResults) {
     const phase = missions.getState().phase;
 
@@ -526,6 +543,7 @@ async function start() {
         });
 
         inspectButton.addEventListener('click', inspectCompany);
+        executePlanButton.addEventListener('click', executeResponsePlan);
         document.querySelector('#order-protection')
             .addEventListener('click', () => chooseProtection(true));
 
@@ -580,14 +598,21 @@ try {
         status.textContent = `Registreeritud uusi tõendeid: ${result.added}.`;
         missionFeedback.textContent =
             `Uurimistoimikus on ${result.registered}/${result.available} tõendit.`;
-    } else if (['plan-insert', 'plan-delete'].includes(phase)) {
+    } else if (['plan-insert', 'plan-delete', 'plan-ready'].includes(phase)) {
         const result = missions.changeResponsePlan(sql);
-        status.textContent = result.added
-            ? `Plaani lisatud tegevusi: ${result.added}.`
-            : `Plaanist eemaldatud tegevusi: ${result.removed}.`;
-        missionFeedback.textContent = result.added
-            ? 'Tegevusplaan on uuendatud.'
-            : 'Ebasobiv tegevus on plaanist eemaldatud.';
+        if (result.approved) {
+            status.textContent = `Kinnitatud tegevusi: ${result.approved}.`;
+            missionFeedback.textContent = missions.getState().phase === 'plan-execute'
+                ? 'Mõlemad tegevused on kinnitatud. Plaani saab käivitada.'
+                : 'Kinnita ka ülejäänud mustandtegevus.';
+        } else {
+            status.textContent = result.added
+                ? `Plaani lisatud tegevusi: ${result.added}.`
+                : `Plaanist eemaldatud tegevusi: ${result.removed}.`;
+            missionFeedback.textContent = result.added
+                ? 'Tegevusplaan on uuendatud.'
+                : 'Ebasobiv tegevus on plaanist eemaldatud.';
+        }
     } else {
         throw readError;
     }

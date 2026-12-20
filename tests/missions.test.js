@@ -18,7 +18,8 @@ const database = createDatabaseStore(SQL, {
     chapter3: readFileSync('data/chapter-3.sql', 'utf8'),
 chapter4: readFileSync('data/chapter-4.sql', 'utf8'),
 inspectionEvidence: readFileSync('data/inspection-evidence.sql', 'utf8'),
-    responsePlan: readFileSync('data/chapter-5.sql', 'utf8')
+    responsePlan: readFileSync('data/chapter-5.sql', 'utf8'),
+    followup: readFileSync('data/followup.sql', 'utf8')
 });
 
 const missions = new MissionEngine(game, database);
@@ -310,6 +311,41 @@ assert.equal(missions.getState().phase, 'plan-ready');
 assert.deepEqual(game.getState(), beforePlan);
 console.log('OK: Reageerimisplaani koostamine, maksumuse analüüs ja eemaldamine töötavad.');
 
+assert.throws(() => database.executeQuery('SELECT * FROM followup_samples;'));
+assert.throws(() => missions.executeResponsePlan());
+assert.throws(() => missions.changeResponsePlan(
+    "UPDATE response_plan SET status = 'completed';"
+));
+assert.throws(() => missions.changeResponsePlan(
+    "UPDATE response_plan SET status = 'approved', company_id = 'C02';"
+));
+missions.changeResponsePlan(
+    "UPDATE response_plan SET status = 'approved' WHERE action_id = 'A02' AND status = 'draft';"
+);
+assert.equal(missions.getState().phase, 'plan-ready');
+missions.changeResponsePlan(
+    "UPDATE response_plan SET status = 'approved' WHERE action_id = 'A03' AND status = 'draft';"
+);
+assert.equal(missions.getState().phase, 'plan-execute');
+assert.deepEqual(game.getState(), beforePlan);
+
+missions.executeResponsePlan();
+const afterResponse = game.getState();
+assert.equal(missions.getState().phase, 'response-completed');
+assert.equal(afterResponse.budget, beforePlan.budget - 3600);
+assert.equal(afterResponse.elapsedHours, beforePlan.elapsedHours + 3);
+assert.equal(afterResponse.risk, Math.min(100, beforePlan.risk + 10));
+assert.equal(afterResponse.sourceStopped, true);
+assert.deepEqual(database.executeQuery(
+    'SELECT action_id, status FROM response_plan ORDER BY action_id;'
+)[0].values, [['A02', 'completed'], ['A03', 'completed']]);
+assert.deepEqual(database.executeQuery(
+    "SELECT station_id, warning_ratio FROM followup_samples WHERE substance_code = 'CU' ORDER BY station_id;"
+)[0].values, [['S03', 0.8], ['S04', 0.9], ['S05', 0.7]]);
+assert.throws(() => missions.executeResponsePlan());
+assert.deepEqual(game.getState(), afterResponse);
+console.log('OK: UPDATE, reostusallika peatamine ja järelkontroll töötavad.');
+
 assert.deepEqual(
     database.executeQuery(`
         SELECT id FROM available_evidence ORDER BY id
@@ -324,8 +360,57 @@ missions.reset();
 
 assert.deepEqual(game.getState(), initialState);
 assert.deepEqual(missions.getState().checkedStations, []);
+assert.throws(() => database.executeQuery('SELECT * FROM followup_samples;'));
+assert.throws(() => database.executeQuery('SELECT * FROM response_plan;'));
 
 console.log('OK: Teise peatüki algseisu taastamine töötab.');
+
+// Võrdlusproovita läbimäng peab samuti lubama reageerimisele jõuda.
+function prepareApprovedResponse() {
+    missions.reset();
+    missions.startInvestigation();
+    const query = sql => {
+        assert.equal(missions.submitResult(database.executeQuery(sql)), true);
+    };
+    query("SELECT DISTINCT station_id FROM reports WHERE report_date = '2027-06-18' AND (animal_group = 'fish' OR animal_group = 'waterbird');");
+    missions.chooseProtection(false);
+    query("SELECT substance_code, COUNT(*) FROM river_samples WHERE sample_date='2027-06-18' AND warning_ratio>1 GROUP BY substance_code ORDER BY COUNT(*) DESC, substance_code;");
+    query("SELECT s.id,s.name,r.warning_ratio FROM river_samples r INNER JOIN stations s ON r.station_id=s.id WHERE r.sample_date='2027-06-18' AND r.substance_code='CU' ORDER BY r.warning_ratio DESC,s.id LIMIT 3;");
+    missions.controlStation('S03');
+    query("SELECT DISTINCT c.id,c.name,c.sewer_branch FROM companies c INNER JOIN company_substances cs ON c.id=cs.company_id WHERE c.sector IN ('metal','chemical') AND cs.substance_code='CU' AND c.sewer_branch IS NOT NULL;");
+    missions.collectSewerSample('N02');
+    query("SELECT branch_id,warning_ratio FROM sewer_samples WHERE substance_code='CU' AND warning_ratio>1 ORDER BY warning_ratio DESC;");
+    missions.chooseCompany('C01');
+    missions.inspectCompany();
+    query("SELECT log_code,event_time,description FROM inspection_logs WHERE company_id='C01' AND log_code LIKE 'H-%' ORDER BY event_time,log_code;");
+    missions.registerEvidence("INSERT INTO case_evidence VALUES ('E01'),('E02B'),('E03'),('E04');");
+    missions.changeResponsePlan("INSERT INTO response_plan (action_id, company_id) VALUES ('A02','C01'),('A03',NULL);");
+    query(planCost);
+    missions.changeResponsePlan("DELETE FROM response_plan WHERE action_id='A90';");
+    query(planCost);
+    missions.changeResponsePlan("UPDATE response_plan SET status='approved' WHERE action_id IN ('A02','A03') AND status='draft';");
+    assert.equal(missions.getState().phase, 'plan-execute');
+}
+
+for (const setup of [
+    { id: 'lisakulu', cost: 6500, durationHours: 1 },
+    { id: 'lisaaeg', cost: 0, durationHours: 6 }
+]) {
+    prepareApprovedResponse();
+    game.applyAction(setup);
+    const beforeFailedResponse = game.getState();
+    assert.throws(() => missions.executeResponsePlan());
+    assert.deepEqual(game.getState(), beforeFailedResponse);
+    assert.equal(missions.getState().phase, 'plan-execute');
+    assert.deepEqual(database.executeQuery(
+        'SELECT status FROM response_plan ORDER BY action_id;'
+    )[0].values, [['approved'], ['approved']]);
+    assert.throws(() => database.executeQuery('SELECT * FROM followup_samples;'));
+}
+prepareApprovedResponse();
+missions.executeResponsePlan();
+assert.equal(missions.getState().phase, 'response-completed');
+console.log('OK: Puuduv eelarve või aeg tõkestab kogu plaani; nelja tõendiga reageerimine töötab.');
 
 db.close();
 database.close();

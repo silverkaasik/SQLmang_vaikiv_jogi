@@ -18,7 +18,8 @@ const database = createDatabaseStore(SQL, {
   chapter3: readSql('chapter-3.sql'),
   chapter4: readSql('chapter-4.sql'),
   inspectionEvidence: readSql('inspection-evidence.sql'),
-  responsePlan: readSql('chapter-5.sql')
+  responsePlan: readSql('chapter-5.sql'),
+  followup: readSql('followup.sql')
 });
 
 function registeredEvidence() {
@@ -145,6 +146,29 @@ database.executePlanChange(
 assert.equal(planRows().length, 2);
 assert.equal(registeredEvidence().length, 4);
 
+// Kinnitamata plaani ei saa ellu viia; vigased UPDATE-käsud
+// ei tohi muuta plaani ega tõendeid.
+assert.throws(() => database.getApprovedResponsePlan());
+for (const sql of [
+  "UPDATE response_plan SET status = 'completed';",
+  "UPDATE response_plan SET company_id = 'C02', status = 'approved';",
+  "UPDATE response_plan SET status = 'approved'; DELETE FROM case_evidence;",
+  "DELETE FROM response_plan;"
+]) {
+  assert.throws(() => database.executePlanChange(sql, 'approve'));
+  assert.deepEqual(planRows(), [['A02', 'C01', 'draft'], ['A03', null, 'draft']]);
+}
+
+database.executePlanChange(
+  "UPDATE response_plan SET status = 'approved' WHERE action_id IN ('A02', 'A03');", 'approve'
+);
+assert.equal(database.getApprovedResponsePlan().length, 2);
+assert.throws(() => database.executeQuery('SELECT * FROM followup_samples;'));
+database.completeResponsePlan();
+assert.deepEqual(planRows(), [['A02', 'C01', 'completed'], ['A03', null, 'completed']]);
+assert.throws(() => database.completeResponsePlan());
+assert.equal(registeredEvidence().length, 4);
+
 // Uue mängu alustamisel taastatakse algseis.
 database.reset();
 
@@ -153,6 +177,7 @@ assert.throws(() => {
 });
 
 assert.throws(() => database.executeQuery('SELECT * FROM response_plan;'));
+assert.throws(() => database.executeQuery('SELECT * FROM followup_samples;'));
 assert.throws(() => database.executePlanChange(
   "INSERT INTO response_plan VALUES ('A02', 'C01', 'draft');", 'insert'
 ));

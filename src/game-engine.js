@@ -35,6 +35,29 @@ export class GameEngine {
         };
     }
 
+    applyActions(actions, onComplete = () => {}) {
+        if (!Array.isArray(actions) || actions.length === 0 || typeof onComplete !== 'function') {
+            throw new Error('Vigane tegevusplaan.');
+        }
+
+        // Kui mõni tegevus või andmebaasi salvestamine ebaõnnestub,
+        // ei jää eelnevalt tehtud osaliste tegevuste mõju mängu alles.
+        const before = { ...this.#state };
+        const beforeCompleted = new Set(this.#completedActions);
+
+        try {
+            for (const action of actions) {
+                this.applyAction(action);
+            }
+            onComplete();
+            return this.getState();
+        } catch (error) {
+            this.#state = before;
+            this.#completedActions = beforeCompleted;
+            throw error;
+        }
+    }
+
     applyAction(action) {
         const {
             id,

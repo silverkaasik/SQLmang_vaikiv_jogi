@@ -104,4 +104,31 @@ game.reset();
 assert.deepEqual(game.getState(), initial);
 
 console.log('OK: Mängu algseisu taastamine töötab.');
+// Terve tegevuste pakett peab ebaõnnestuma ilma osalise mõjuta.
+const batch = [
+    { id: 'A02', cost: 3000, durationHours: 2, stopsSource: true },
+    { id: 'A03', cost: 600, durationHours: 1 }
+];
+for (const setup of [
+    { id: 'kulu', cost: 8700, durationHours: 1 },
+    { id: 'aeg', cost: 0, durationHours: 10 }
+]) {
+    game.reset();
+    game.applyAction(setup);
+    const beforeBatch = game.getState();
+    assert.throws(() => game.applyActions(batch));
+    assert.deepEqual(game.getState(), beforeBatch);
+}
+game.reset();
+assert.throws(() => game.applyActions(batch, () => {
+    throw new Error('Andmebaasi salvestamine ebaõnnestus.');
+}));
+assert.deepEqual(game.getState(), initial);
+game.applyActions(batch);
+assert.equal(game.getState().sourceStopped, true);
+assert.equal(game.getState().risk, 30);
+assert.equal(game.getState().elapsedHours, 3);
+assert.equal(game.getState().budget, 8400);
+console.log('OK: Tegevuste pakett on atomaarne, kaasa arvatud eelarve-, aja- ja salvestusvead.');
+
 console.log('Kõik mängumootori testid läbitud!');

@@ -7,6 +7,7 @@ import chapter3 from '../data/chapter-3.sql?raw';
 import chapter4 from '../data/chapter-4.sql?raw';
 import inspectionEvidence from '../data/inspection-evidence.sql?raw';
 import responsePlan from '../data/chapter-5.sql?raw';
+import followup from '../data/followup.sql?raw';
 
 import { createDatabaseStore } from './database-core.js';
 
@@ -21,6 +22,7 @@ export async function createDatabase() {
         chapter3,
         chapter4,
         inspectionEvidence,
-        responsePlan
+        responsePlan,
+        followup
     });
 }

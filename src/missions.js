@@ -350,22 +350,56 @@ export class MissionEngine {
 }
    
 changeResponsePlan(sql) {
-    if (!['plan-insert', 'plan-delete'].includes(this.#phase)) {
+    const modes = {
+        'plan-insert': 'insert',
+        'plan-delete': 'delete',
+        'plan-ready': 'approve'
+    };
+
+    const mode = modes[this.#phase];
+    if (!mode) {
         throw new Error('Reageerimisplaani ei saa praegu muuta.');
     }
 
-    const inserting = this.#phase === 'plan-insert';
-    const result = this.#database.executePlanChange(
-        sql, inserting ? 'insert' : 'delete'
-    );
+    const result = this.#database.executePlanChange(sql, mode);
 
-    if (inserting && ['A02', 'A03', 'A90'].every(id => result.actionIds.includes(id))) {
+    if (mode === 'insert' && ['A02', 'A03', 'A90'].every(id => result.actionIds.includes(id))) {
         this.#phase = 'plan-cost';
-    } else if (!inserting) {
+    } else if (mode === 'delete') {
         this.#phase = 'plan-final-cost';
+    } else if (mode === 'approve' &&
+        ['A02', 'A03'].every(id => result.approvedIds.includes(id))) {
+        this.#phase = 'plan-execute';
     }
 
     return result;
+}
+
+executeResponsePlan() {
+    if (this.#phase !== 'plan-execute') {
+        throw new Error('Reageerimisplaan ei ole käivitamiseks valmis.');
+    }
+
+    // Andmebaas kontrollib plaani sisu ja tõendeid ning määrab tegelikud kulud.
+    const actions = this.#database.getApprovedResponsePlan();
+    const before = this.#game.getState();
+    const total = actions.reduce((sum, action) => sum + action.cost, 0);
+    const hours = actions.reduce((sum, action) => sum + action.durationHours, 0);
+
+    if (total > before.budget) {
+        throw new Error('Eelarvest ei piisa kogu reageerimisplaani jaoks.');
+    }
+    if (hours > before.hoursRemaining || before.finished) {
+        throw new Error('Kogu reageerimisplaan ei mahu ajapiirangusse.');
+    }
+
+    // Järjekord A02 → A03: risk kasvab kuni peatamiseni,
+    // kuid mitte pärast seda. Kui andmebaas ei salvesta tulemusi, taastatakse ka mänguseis.
+    this.#game.applyActions(actions, () => {
+        this.#database.completeResponsePlan();
+    });
+    this.#phase = 'response-completed';
+    return this.getState();
 }
 
 inspectCompany() {

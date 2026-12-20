@@ -357,9 +357,32 @@ VALUES ('tõendi tunnus');</pre>
     </div>
 
     <div id="plan-ready-task" hidden>
-        <h3>Reageerimisplaan on koostatud</h3>
-        <p>Valitud on reostusallika peatamine ja järelkontroll.
-            Tegevused on endiselt mustandid; nende kinnitamine on järgmine uurimisetapp.</p>
+        <h3>Kinnita reageerimisplaan</h3>
+        <p>Muuda A02 ja A03 <code>status</code> väärtuseks <code>approved</code>.
+            Kinnita ainult mustandtegevused, jättes muud veerud muutmata.
+            SQL-käsk ei käivita veel töid.</p>
+        <details><summary>Vihje</summary>
+            Kasuta <code>UPDATE</code>, <code>SET</code>, <code>WHERE</code> ja <code>IN</code>.
+        </details>
+    </div>
+
+    <div id="plan-execute-task" hidden>
+        <h3>Kinnitatud plaani käivitamine</h3>
+        <p>Reostusallika peatamine toimub esimesena, seejärel tehakse järelkontroll.
+            Enne käivitamist kontrollitakse veel eelarvet, allesjäänud aega ja tõendeid.</p>
+        <button id="execute-response-plan" type="button">Käivita reageerimisplaan</button>
+    </div>
+
+    <div id="response-completed-task" hidden>
+        <h3>Reostusallikas on peatatud ja järelkontroll tehtud</h3>
+        <p>Keskkonnarisk enam ei suurene. Järelkontrolli tulemused on andmebaasis
+            kättesaadavad tabelis <code>followup_samples</code>.</p>
+        <p>Võrdle vase järelmõõtmiste hoiatussuhtarve varasemate näitudega.
+            Reostuse peatamine ei tähenda veel ökosüsteemi täielikku taastumist.</p>
+        <details><summary>Järelkontrolli päringu vihje</summary>
+            Vali <code>station_id</code> ja <code>warning_ratio</code>,
+            kus <code>substance_code</code> on CU.
+        </details>
     </div>
 
     <h3>Tegevusplaan</h3>

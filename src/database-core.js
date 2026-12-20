@@ -9,7 +9,8 @@ export function createDatabaseStore(SQL, {
     chapter3,
     chapter4,
     inspectionEvidence,
-    responsePlan
+    responsePlan,
+    followup
 }) {
     
     let db;
@@ -17,6 +18,7 @@ export function createDatabaseStore(SQL, {
     let chapter4Open = false;
 let inspectionEvidenceRegistered = false;
     let responsePlanOpen = false;
+    let responseCompleted = false;
 
     function reset() {
         const nextDb = new SQL.Database();
@@ -39,6 +41,7 @@ let inspectionEvidenceRegistered = false;
         chapter4Open = false;
 inspectionEvidenceRegistered = false;
         responsePlanOpen = false;
+        responseCompleted = false;
     }
 
     function transaction(operation) {
@@ -316,7 +319,7 @@ executeEvidenceInsert(sql) {
             if (!responsePlanOpen) {
                 throw new Error('Reageerimisplaan ei ole veel avatud.');
             }
-            if (!['insert', 'delete'].includes(mode)) {
+            if (responseCompleted || !['insert', 'delete', 'approve'].includes(mode)) {
                 throw new Error('Selles etapis ei saa plaani muuta.');
             }
 
@@ -382,7 +385,7 @@ executeEvidenceInsert(sql) {
                             `, row);
                         }
                     });
-                } else {
+                } else if (mode === 'delete') {
                     if (additions.length || removals.length !== 1 ||
                         !sameRow(removals[0], ['A90', null, 'draft'])) {
                         throw new Error('Eemalda plaanist ainult ebasobiv mustand A90.');
@@ -391,16 +394,80 @@ executeEvidenceInsert(sql) {
                         DELETE FROM response_plan
                         WHERE action_id = 'A90' AND status = 'draft';
                     `));
+                } else {
+                    // UPDATE tohib muuta üksnes õigete olemasolevate
+                    // mustandite oleku approved-väärtuseks.
+                    if (!additions.length || additions.length !== removals.length ||
+                        additions.some(([id, company, status]) =>
+                            status !== 'approved' ||
+                            !((id === 'A02' && company === 'C01') ||
+                              (id === 'A03' && company === null)) ||
+                            !removals.some(row => sameRow(row, [id, company, 'draft'])))) {
+                        throw new Error('Kinnita ainult A02 ja A03 mustandid; muud andmed peavad jääma samaks.');
+                    }
+                    transaction(() => {
+                        for (const [id] of additions) {
+                            db.run(`
+                                UPDATE response_plan SET status = 'approved'
+                                WHERE action_id = ? AND status = 'draft';
+                            `, [id]);
+                        }
+                    });
                 }
 
                 return {
-                    added: additions.length,
-                    removed: removals.length,
+                    added: mode === 'insert' ? additions.length : 0,
+                    removed: mode === 'delete' ? removals.length : 0,
+                    approved: mode === 'approve' ? additions.length : 0,
+                    approvedIds: after.filter(row => row[2] === 'approved').map(row => row[0]),
                     actionIds: after.map(row => row[0])
                 };
             } finally {
                 sandbox.close();
             }
+        },
+
+        getApprovedResponsePlan() {
+            if (!responsePlanOpen || responseCompleted) {
+                throw new Error('Reageerimisplaan ei ole käivitatav.');
+            }
+
+            const rows = db.exec(`
+                SELECT p.action_id, p.company_id, p.status, a.cost, a.duration_hours
+                FROM response_plan AS p
+                INNER JOIN action_catalog AS a ON p.action_id = a.id
+                ORDER BY p.action_id;
+            `)[0]?.values ?? [];
+
+            if (rows.length !== 2 ||
+                JSON.stringify(rows[0].slice(0, 3)) !== JSON.stringify(['A02', 'C01', 'approved']) ||
+                JSON.stringify(rows[1].slice(0, 3)) !== JSON.stringify(['A03', null, 'approved'])) {
+                throw new Error('Kinnitatud plaanis peavad olema A02 ettevõttele C01 ja A03.');
+            }
+
+            const evidence = new Set(db.exec(`
+                SELECT evidence_id FROM case_evidence;
+            `)[0]?.values.flat() ?? []);
+            if (!['E01', 'E02B', 'E03', 'E04'].every(id => evidence.has(id))) {
+                throw new Error('Reostusallika peatamiseks ei ole piisavalt tõendeid.');
+            }
+
+            return rows.map(([id, companyId, status, cost, durationHours]) => ({
+                id, companyId, cost, durationHours,
+                stopsSource: id === 'A02'
+            }));
+        },
+
+        completeResponsePlan() {
+            this.getApprovedResponsePlan();
+            transaction(() => {
+                db.run(`
+                    UPDATE response_plan SET status = 'completed'
+                    WHERE action_id IN ('A02', 'A03') AND status = 'approved';
+                `);
+                db.exec(followup);
+            });
+            responseCompleted = true;
         },
 
         reset,

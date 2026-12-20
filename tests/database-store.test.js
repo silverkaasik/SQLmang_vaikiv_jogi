@@ -11,7 +11,8 @@ const database = createDatabaseStore(SQL, {
     chapter3: readFileSync('data/chapter-3.sql', 'utf8'),
 chapter4: readFileSync('data/chapter-4.sql', 'utf8'),
 inspectionEvidence: readFileSync('data/inspection-evidence.sql', 'utf8'),
-    responsePlan: readFileSync('data/chapter-5.sql', 'utf8')
+    responsePlan: readFileSync('data/chapter-5.sql', 'utf8'),
+    followup: readFileSync('data/followup.sql', 'utf8')
 });
 
 function query(sql) {
