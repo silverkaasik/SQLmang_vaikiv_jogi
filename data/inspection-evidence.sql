@@ -12,3 +12,8 @@ VALUES
         sõltumatu automaatseire andmetega.',
         'H-102 ja H-103'
     );
+    CREATE TABLE case_evidence (
+    evidence_id TEXT NOT NULL PRIMARY KEY,
+    FOREIGN KEY (evidence_id)
+        REFERENCES available_evidence(id)
+);

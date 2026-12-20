@@ -202,7 +202,7 @@ export class MissionEngine {
 
     this.#database.registerInspectionEvidence();
 
-    this.#phase = 'completed';
+    this.#phase = 'evidence-registration';
 
     return true;
 }
@@ -316,6 +316,21 @@ export class MissionEngine {
 
         return true;
     }
+
+ registerEvidence(sql) {
+  if (this.#phase !== 'evidence-registration') {
+    throw new Error('Tõendite registreerimine ei ole praegu lubatud.');
+  }
+
+  const result = this.#database.executeEvidenceInsert(sql);
+
+  if (result.registered === result.available) {
+    this.#phase = 'completed';
+  }
+
+  return result;
+}
+   
 inspectCompany() {
     if (this.#phase !== 'company-inspection') {
         throw new Error('Praegu ei saa ettevõtet kontrollida.');

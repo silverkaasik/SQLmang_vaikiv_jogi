@@ -278,6 +278,37 @@
   </details>
 </div>
 
+<div id="evidence-registration-task" hidden>
+  <h3>Tõendite registreerimine uurimistoimikusse</h3>
+
+  <p>
+    Registreeri kõik avastatud tõendid uurimistoimikusse.
+    Kasuta tõendite nimekirjas olevaid tunnuseid.
+  </p>
+
+  <p>Vajalik tabel: <code>case_evidence</code></p>
+
+  <p>Veerg: <code>evidence_id</code></p>
+
+  <details>
+    <summary>Vihje</summary>
+
+    <p>
+      Kasuta INSERT INTO ja VALUES käske.
+      Ühe SQL-lausega saab lisada ka mitu tõendit.
+    </p>
+
+    <pre>INSERT INTO case_evidence (evidence_id)
+VALUES ('tõendi tunnus');</pre>
+  </details>
+</div>
+
+<div id="registered-evidence-panel" hidden>
+  <h3>Uurimistoimik</h3>
+  <p id="evidence-progress"></p>
+  <ul id="registered-evidence-list"></ul>
+</div>
+
 <div id="evidence-panel" hidden>
   <h3>Avastatud tõendid</h3>
   <ul id="evidence-list"></ul>

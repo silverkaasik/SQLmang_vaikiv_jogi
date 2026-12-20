@@ -258,7 +258,32 @@ const correctLogs = database.executeQuery(`
 `);
 
 assert.equal(missions.submitResult(correctLogs), true);
-assert.equal(missions.getState().phase, 'completed');
+assert.equal(
+  missions.getState().phase,
+  'evidence-registration'
+);
+
+missions.registerEvidence(`
+  INSERT INTO case_evidence (evidence_id)
+  VALUES ('E01');
+`);
+
+assert.equal(
+  missions.getState().phase,
+  'evidence-registration'
+);
+
+missions.registerEvidence(`
+  INSERT INTO case_evidence (evidence_id)
+  VALUES ('E02A'), ('E02B'), ('E03'), ('E04');
+`);
+
+assert.equal(
+  missions.getState().phase,
+  'completed'
+);
+
+console.log('OK: Tõendite registreerimine lõpetab neljanda peatüki.');
 
 assert.deepEqual(
     database.executeQuery(`

@@ -49,6 +49,17 @@ const inspectionTask = document.getElementById('inspection-task');
 const inspectButton = document.getElementById('inspect-company');
 const evidencePanel = document.getElementById('evidence-panel');
 const evidenceList = document.getElementById('evidence-list');
+const evidenceRegistrationTask =
+  document.getElementById('evidence-registration-task');
+
+const registeredEvidencePanel =
+  document.getElementById('registered-evidence-panel');
+
+const registeredEvidenceList =
+  document.getElementById('registered-evidence-list');
+
+const evidenceProgress =
+  document.getElementById('evidence-progress');
 
 let database = null;
 let selectedStation = null;
@@ -118,6 +129,36 @@ function renderEvidence() {
   }
 }
 
+function renderRegisteredEvidence() {
+  registeredEvidenceList.replaceChildren();
+  evidenceProgress.textContent = '';
+
+  if (registeredEvidencePanel.hidden || !database) {
+    return;
+  }
+
+  const registered = database.executeQuery(`
+    SELECT a.id, a.description
+    FROM case_evidence AS c
+    INNER JOIN available_evidence AS a
+      ON c.evidence_id = a.id
+    ORDER BY a.id;
+  `)[0]?.values ?? [];
+
+  const total = database.executeQuery(`
+    SELECT COUNT(*) FROM available_evidence;
+  `)[0].values[0][0];
+
+  evidenceProgress.textContent =
+    `Registreeritud tõendid: ${registered.length}/${total}`;
+
+  for (const [id, description] of registered) {
+    const item = document.createElement('li');
+    item.textContent = `${id} – ${description}`;
+    registeredEvidenceList.appendChild(item);
+  }
+}
+
 function renderMission() {
     const state = missions.getState();
 
@@ -136,6 +177,7 @@ function renderMission() {
 const chapterFour = [
   'company-inspection',
   'inspection-analysis',
+  'evidence-registration',
   'completed'
 ].includes(state.phase);
 
@@ -173,9 +215,19 @@ inspectionTask.hidden =
 
 evidencePanel.hidden = ![
   'inspection-analysis',
+  'evidence-registration',
+  'completed'
+].includes(state.phase);
+
+evidenceRegistrationTask.hidden =
+  state.phase !== 'evidence-registration';
+
+registeredEvidencePanel.hidden = ![
+  'evidence-registration',
   'completed'
 ].includes(state.phase);
 renderEvidence();
+renderRegisteredEvidence();
 
     const canSample = [
         'sewer-sampling',
@@ -218,9 +270,8 @@ renderEvidence();
 
    if (state.phase === 'completed') {
   missionCompleted.textContent =
-    'Hoolduslogide vastuolu on tuvastatud. ' +
-    'Ametlik hoolduslogi väitis, et rikkeid ei esinenud, ' +
-    'kuid sõltumatu automaatseire kinnitas rikke toimumist.';
+    'Kõik avastatud tõendid on uurimistoimikusse registreeritud. ' +
+    'Järgmisena tuleb koostada reostuse peatamise plaan.';
 }   
 }
 
@@ -458,7 +509,31 @@ async function start() {
             }
 
             try {
-                const queryResults = database.executeQuery(sql);
+                let queryResults;
+
+try {
+  queryResults = database.executeQuery(sql);
+
+} catch (readError) {
+  if (missions.getState().phase !== 'evidence-registration') {
+    throw readError;
+  }
+
+  const result = missions.registerEvidence(sql);
+
+  status.classList.remove('error');
+
+  status.textContent =
+    `Registreeritud uusi tõendeid: ${result.added}.`;
+
+  missionFeedback.textContent =
+    `Uurimistoimikus on ${result.registered}/${result.available} tõendit.`;
+
+  renderGameState();
+  renderMission();
+
+  return;
+}
 
                 renderResults(queryResults);
 
@@ -469,6 +544,7 @@ async function start() {
                     : 'Päring ei tagastanud ridu.';
 
                 handleMissionResult(queryResults);
+                renderTableList();
 
             } catch (error) {
                 status.classList.add('error');
